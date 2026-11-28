@@ -1,0 +1,225 @@
+package io.github.mamir1998.commerceflow.inventory.application;
+
+import io.github.mamir1998.commerceflow.inventory.application.InventoryExceptions.InvalidDeadlineException;
+import io.github.mamir1998.commerceflow.inventory.application.InventoryExceptions.StockAdjustmentRejectedException;
+import io.github.mamir1998.commerceflow.inventory.application.InventoryExceptions.StockItemNotFoundException;
+import io.github.mamir1998.commerceflow.inventory.application.ReservationResult.Outcome;
+import io.github.mamir1998.commerceflow.inventory.domain.DomainValidationException;
+import io.github.mamir1998.commerceflow.inventory.domain.MovementKind;
+import io.github.mamir1998.commerceflow.inventory.domain.RejectReason;
+import io.github.mamir1998.commerceflow.inventory.domain.Reservation;
+import io.github.mamir1998.commerceflow.inventory.domain.ReservationLine;
+import io.github.mamir1998.commerceflow.inventory.domain.ReservationRequest;
+import io.github.mamir1998.commerceflow.inventory.domain.ReservationState;
+import io.github.mamir1998.commerceflow.inventory.domain.Sku;
+import io.github.mamir1998.commerceflow.inventory.domain.StockItem;
+import io.github.mamir1998.commerceflow.inventory.domain.StockLevel;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * Inventory use cases. Each command is one short READ COMMITTED transaction, wrapped in a bounded
+ * retry for lock conflicts. Correctness never depends on JVM locks or on running a single instance:
+ * all mutual exclusion comes from PostgreSQL row locks and constraints, so any number of replicas
+ * can run this code concurrently.
+ *
+ * <h2>Reserve: all or nothing</h2>
+ *
+ * <ol>
+ *   <li>Insert the reservation row for the order, or find the existing one (idempotency by order
+ *       id; a retried command gets the stored answer).
+ *   <li>Lock every requested stock row, in ascending SKU order ({@code SELECT ... FOR UPDATE}).
+ *   <li>Check every line against the locked rows. If any line cannot be satisfied, record the
+ *       reservation as REJECTED and change no stock. Otherwise increase {@code reserved} on every
+ *       row and write one movement per line.
+ * </ol>
+ *
+ * Because the decision is made while all rows are locked, no concurrent transaction can change
+ * availability between the check and the write. That gap is exactly what lets an unprotected
+ * read-then-write oversell.
+ */
+@Service
+public class InventoryService {
+
+  private final InventoryRepository repository;
+  private final TransactionTemplate tx;
+  private final TransientRetry retry;
+  private final InventoryProperties properties;
+  private final Clock clock;
+  private final IdGenerator ids;
+
+  public InventoryService(
+      InventoryRepository repository,
+      TransactionTemplate tx,
+      TransientRetry retry,
+      InventoryProperties properties,
+      Clock clock,
+      IdGenerator ids) {
+    this.repository = repository;
+    this.tx = tx;
+    this.retry = retry;
+    this.properties = properties;
+    this.clock = clock;
+    this.ids = ids;
+  }
+
+  public ReservationResult reserve(ReservationRequest request) {
+    Instant now = now();
+    if (!request.expiresAt().isAfter(now)) {
+      throw new InvalidDeadlineException("expiresAt must be in the future");
+    }
+    if (request.expiresAt().isAfter(now.plus(properties.maxReservationTtl()))) {
+      throw new InvalidDeadlineException(
+          "expiresAt must be at most " + properties.maxReservationTtl() + " from now");
+    }
+    return retry.run("reserve", () -> tx.execute(status -> reserveInTransaction(request, now)));
+  }
+
+  private ReservationResult reserveInTransaction(ReservationRequest request, Instant now) {
+    UUID id = ids.newId();
+    if (!repository.insertReservationIfAbsent(id, request.orderId(), request.expiresAt(), now)) {
+      Reservation existing =
+          repository
+              .lockReservation(request.orderId())
+              .orElseThrow(() -> new IllegalStateException("Reservation vanished after conflict"));
+      return replay(existing, request);
+    }
+
+    Map<Sku, StockLevel> locked = repository.lockStock(request.skus());
+    repository.insertLines(id, request.lines());
+
+    Optional<RejectReason> rejection = check(request, locked);
+    if (rejection.isPresent()) {
+      repository.updateState(id, ReservationState.REJECTED, rejection, now);
+    } else {
+      for (ReservationLine line : request.lines()) {
+        repository.changeStock(line.sku(), 0, line.quantity(), now);
+        repository.recordMovement(
+            line.sku(),
+            MovementKind.RESERVE,
+            0,
+            line.quantity(),
+            Optional.of(request.orderId()),
+            Optional.empty(),
+            now);
+      }
+    }
+    Reservation stored = repository.lockReservation(request.orderId()).orElseThrow();
+    return new ReservationResult(
+        rejection.isPresent() ? Outcome.REJECTED : Outcome.RESERVED, stored, false);
+  }
+
+  /** A reserve for an order that already has a reservation: same request, same answer. */
+  private static ReservationResult replay(Reservation existing, ReservationRequest request) {
+    if (existing.isTombstone()) {
+      // The order was released before this reserve arrived (out-of-order delivery). Holding
+      // stock now would leak it, because nothing would ever release it again.
+      return new ReservationResult(Outcome.RELEASED, existing, true);
+    }
+    if (!request.sameLinesAs(existing.lines())) {
+      return new ReservationResult(Outcome.CONFLICT, existing, false);
+    }
+    return new ReservationResult(ReservationResult.outcomeOf(existing.state()), existing, true);
+  }
+
+  private static Optional<RejectReason> check(
+      ReservationRequest request, Map<Sku, StockLevel> locked) {
+    boolean insufficient = false;
+    for (ReservationLine line : request.lines()) {
+      StockLevel level = locked.get(line.sku());
+      if (level == null) {
+        return Optional.of(RejectReason.UNKNOWN_SKU);
+      }
+      if (!level.canReserve(line.quantity())) {
+        insufficient = true;
+      }
+    }
+    return insufficient ? Optional.of(RejectReason.INSUFFICIENT_STOCK) : Optional.empty();
+  }
+
+  public Optional<Reservation> findReservation(UUID orderId) {
+    return tx.execute(status -> repository.findReservation(orderId));
+  }
+
+  // ---- Stock administration (synchronous, audited) -------------------------------------------
+
+  public StockItem receive(Sku sku, int quantity, String reason) {
+    requirePositive(quantity);
+    Instant now = now();
+    return retry.run(
+        "receive",
+        () ->
+            tx.execute(
+                status -> {
+                  StockItem item =
+                      repository
+                          .receive(sku, quantity, now)
+                          .orElseThrow(() -> new StockAdjustmentRejectedException(sku, quantity));
+                  repository.recordMovement(
+                      sku,
+                      MovementKind.RECEIVE,
+                      quantity,
+                      0,
+                      Optional.empty(),
+                      Optional.of(reason),
+                      now);
+                  return item;
+                }));
+  }
+
+  /**
+   * Corrects on-hand by {@code delta} (positive or negative), e.g. after a stock count. On-hand can
+   * never drop below what is currently reserved: units promised to customers cannot be written off
+   * through this path.
+   */
+  public StockItem adjust(Sku sku, int delta, String reason) {
+    if (delta == 0) {
+      throw new StockAdjustmentRejectedException(sku, delta);
+    }
+    Instant now = now();
+    return retry.run(
+        "adjust",
+        () ->
+            tx.execute(
+                status -> {
+                  Optional<StockItem> adjusted = repository.adjust(sku, delta, now);
+                  if (adjusted.isEmpty()) {
+                    if (repository.findStock(sku).isEmpty()) {
+                      throw new StockItemNotFoundException(sku);
+                    }
+                    throw new StockAdjustmentRejectedException(sku, delta);
+                  }
+                  repository.recordMovement(
+                      sku,
+                      MovementKind.ADJUST,
+                      delta,
+                      0,
+                      Optional.empty(),
+                      Optional.of(reason),
+                      now);
+                  return adjusted.get();
+                }));
+  }
+
+  public StockItem getStock(Sku sku) {
+    return tx.execute(
+        status -> repository.findStock(sku).orElseThrow(() -> new StockItemNotFoundException(sku)));
+  }
+
+  private static void requirePositive(int quantity) {
+    if (quantity < 1) {
+      throw new DomainValidationException("quantity must be positive");
+    }
+  }
+
+  /** Truncated to microseconds, the precision PostgreSQL stores. */
+  Instant now() {
+    return clock.instant().truncatedTo(ChronoUnit.MICROS);
+  }
+}

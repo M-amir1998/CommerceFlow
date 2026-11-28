@@ -8,6 +8,13 @@ All notable changes are documented here. The format follows
 
 ### Added
 
+- Inventory service (part 1): stock items, all-or-nothing multi-SKU reservations with a global
+  lock order (ADR 0004), idempotency by order id (`ON CONFLICT DO NOTHING`), durable rejections,
+  audited receipts and adjustments, an append-only stock movement ledger, and bounded,
+  metered retry on lock conflicts. Concurrency ITs cover oversell, deadlock and duplicate
+  commands, plus a test-only unsafe baseline that shows the oversell being prevented.
+- `scripts/provision-databases.sh` (idempotent, adds new service databases to an existing
+  volume). `init-env` now appends missing keys to an existing `.env`.
 - Catalog service on PostgreSQL: Flyway migrations with CHECK/UNIQUE constraints, JPA writes
   with optimistic locking (`ETag`/`If-Match`, 412 on stale versions), explicit-SQL list queries
   with allowlisted sort and filters and bounded paging, RFC 9457 problem responses with stable

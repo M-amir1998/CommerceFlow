@@ -8,7 +8,7 @@ working, with evidence), **BLOCKED** (cannot run; prerequisite named), **PLANNED
 | Repository | https://github.com/M-amir1998/CommerceFlow |
 | Version | 0.1.0-SNAPSHOT (no release tagged) |
 | Branch | `main` |
-| Current milestone | 2 complete (including the query-plan study); next is 3 (inventory concurrency) |
+| Current milestone | 3 (inventory concurrency): part 1 done (schema, reserve, stock admin, concurrency tests); part 2 (commit/release/reverse/expiry) next |
 | Last verified remote SHA | see the Git verification log below |
 | Tested OS | Windows 11 Pro 10.0.26300, Git Bash and Windows PowerShell 5.1 |
 | Hardware | 12 logical CPUs, 15.6 GiB RAM, about 70 GiB free disk |
@@ -22,7 +22,7 @@ working, with evidence), **BLOCKED** (cannot run; prerequisite named), **PLANNED
 |---|---|---|---|
 | 1 | Foundation | VALIDATED (local) | `./mvnw clean verify`: BUILD SUCCESS, 32 tests, 0 failures, 0 skipped, SpotBugs 0 findings, Enforcer passed |
 | 2 | Catalog and PostgreSQL | VALIDATED (local) | `./mvnw clean verify -Pintegration`: 68 unit + 14 integration tests, 0 failures, 0 skipped; SpotBugs 0; manual smoke run of the jar against Compose PostgreSQL (create, stale update gives 412, wrong currency gives 400, list, actuator/env hidden). EXPLAIN study: VALIDATED, see `docs/benchmarks/catalog-query-plans.md` (run `20261128T232911Z`, 200k synthetic rows) |
-| 3 | Inventory concurrency | PLANNED | |
+| 3 | Inventory concurrency | IN PROGRESS | Part 1 VALIDATED (local): 13 unit + 26 integration tests (inventory-service), 0 failures, 0 skipped; SpotBugs 0. Part 2 (lifecycle, expiry) PLANNED |
 | 4 | Order domain and API | PLANNED | |
 | 5 | Event contracts and Kafka | PLANNED | |
 | 6 | Outbox and inbox | PLANNED | |
@@ -50,7 +50,12 @@ working, with evidence), **BLOCKED** (cannot run; prerequisite named), **PLANNED
 | OpenAPI contract (`contracts/openapi/product-service.json`) | VALIDATED | `OpenApiContractIT` |
 | Fail-fast on missing DB password | VALIDATED | `RequiredSettingsCheckTest`, plus manual run (exit 1 with a clear message) |
 | Compose PostgreSQL (per-service DB, non-superuser role, loopback port, memory limit 512M) | VALIDATED (local) | `docker compose up -d --wait postgres`; role `catalog_app` has rolsuper=f, rolcreatedb=f |
-| Other services, contracts, Kafka, Redis, Keycloak | PLANNED | |
+| Inventory reserve: all-or-nothing, idempotent by order id, durable rejection, conflict detection | VALIDATED | `ReservationRulesIT` (10), `InventoryApiIT` (4) |
+| Inventory concurrency: no oversell, no deadlock, duplicate commands | VALIDATED | `ReservationConcurrencyIT` (3 scenarios x 3 repetitions); lock-retry counter asserted 0 |
+| Unsafe read-then-write baseline (test-only teaching code) | VALIDATED | `UnsafeReadThenWriteBaselineIT`: 5 buyers promised 1 unit; the real service grants it once |
+| Stock movement ledger and conservation check | VALIDATED | `InventoryInvariants`, run after every inventory concurrency/rules test |
+| Inventory commit/release/reverse/expiry | PLANNED | milestone 3 part 2 |
+| Order, payment, notification services; contracts, Kafka, Redis, Keycloak | PLANNED | |
 | Integration tests (Testcontainers) | VALIDATED | Docker Desktop started 2026-11-28; 14 ITs pass |
 | Jenkins pipeline | IMPLEMENTED, not executed | No Jenkins controller available. Local equivalents ran (see below). |
 | Compose, Helm, images | PLANNED | |
@@ -63,6 +68,8 @@ working, with evidence), **BLOCKED** (cannot run; prerequisite named), **PLANNED
 |---|---|---|---|---|
 | Unit + web slice + ArchUnit (product-service) | 68 | 0 | 0 | `./mvnw clean verify` |
 | Integration, Testcontainers PostgreSQL (product-service) | 14 | 0 | 0 | `./mvnw clean verify -Pintegration` |
+| Unit + ArchUnit (inventory-service) | 13 | 0 | 0 | `./mvnw -pl services/inventory-service verify` |
+| Integration, Testcontainers PostgreSQL (inventory-service) | 26 | 0 | 0 | `./mvnw -Pintegration -pl services/inventory-service verify` |
 
 Coverage (product-service, unit + integration, JaCoCo): 96.0% of lines (453/472) and 79.4% of
 branches (104/131). Reported but not gated until a baseline exists across business modules.
@@ -75,6 +82,9 @@ branches (104/131). Reported but not gated until a baseline exists across busine
 | Product price strictly positive; name non-blank and bounded; SKU canonical | VALIDATED (Java: `ProductTest`, `SkuTest`; DB constraints: `ProductPersistenceIT`) |
 | SKU unique under concurrent creates (8 threads) | VALIDATED (`concurrentCreatesOfOneSkuProduceExactlyOneProduct`, 3 repetitions) |
 | No lost update between two concurrent writers | VALIDATED (`concurrentUpdatesFromTheSameVersionLetExactlyOneWin`, 3 repetitions) |
+| Stock: 0 <= reserved <= on_hand (Java plus DB CHECK); reservation all-or-nothing; one reservation per order | VALIDATED (`ReservationRulesIT`, `ReservationConcurrencyIT`) |
+| Every stock change is in the movement ledger (conservation) | VALIDATED (`InventoryInvariants`) |
+| Reservation never both committed and released; expiry vs commit | PLANNED (milestone 3 part 2) |
 | Stock, reservation, idempotency, saga, payment invariants | PLANNED |
 
 ## Decisions made without explicit guidance
@@ -94,6 +104,8 @@ branches (104/131). Reported but not gated until a baseline exists across busine
   and shows both approaches. See `docs/architecture/catalog-service.md`.
 - **Deactivation does not affect accepted orders:** they keep their price snapshot
   (`docs/architecture/catalog-service.md`).
+- **Inventory uses plain JDBC, no JPA:** every locking statement is visible SQL (ADR 0004).
+- **Rejections are stored, not retried:** a retried reserve gets the same answer even after restocking, so late or duplicate commands cannot flip a failed order.
 - **Group id `io.github.m-amir1998.commerceflow`, package `io.github.mamir1998.commerceflow`:**
   based on a namespace the owner controls (GitHub), not an unowned domain.
 
@@ -103,7 +115,8 @@ branches (104/131). Reported but not gated until a baseline exists across busine
 |---|---|---|---|---|
 | 1 | `e1e90da` chore: bootstrap CommerceFlow Java platform | yes (M-amir1998, no trailers) | yes | `e1e90da` = `origin/main` |
 | 2 | `0b2afb4` feat(catalog): add transactional product catalog | yes | yes | `0b2afb4` = `origin/main` |
-| 2b | see `git log` (subject `docs(catalog): add measured query-plan study`) | pending | pending | pending |
+| 2b | `9737f6e` docs(catalog): add measured query-plan study | yes | yes | `9737f6e` = `origin/main` |
+| 3a | see `git log` (subject `feat(inventory): enforce atomic stock reservations`) | pending | pending | pending |
 
 ## Blockers
 

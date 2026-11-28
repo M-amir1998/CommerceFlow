@@ -4,9 +4,9 @@ Event-driven e-commerce microservices platform built with Java 21 and Spring Boo
 learning and portfolio project: the goal is a backend whose transactional correctness, failure
 handling and engineering trade-offs can be explained, reproduced and tested independently.
 
-> **Status: early development (milestone 2 of 16).** The build foundation and a working
-> catalog service on PostgreSQL exist today. The checkout workflow (orders, inventory, payments,
-> saga, Kafka) is not implemented yet. [PROJECT_STATUS.md](PROJECT_STATUS.md) lists what is
+> **Status: early development (milestone 3 of 16).** The build foundation, a catalog service and
+> the first part of the inventory service (concurrency-safe reservations) exist on PostgreSQL. The
+> checkout workflow (orders, payments, saga, Kafka) is not implemented yet. [PROJECT_STATUS.md](PROJECT_STATUS.md) lists what is
 > VALIDATED and with which evidence. No benchmarks have been run.
 
 ## The problem
@@ -48,7 +48,8 @@ business effects. Details: [docs/architecture/overview.md](docs/architecture/ove
 | Catalog REST API: CRUD, lifecycle, filter/sort allowlist, bounded paging, `ETag`/`If-Match` optimistic locking, RFC 9457 errors | Implemented, tested against real PostgreSQL (Testcontainers) |
 | Flyway migrations, DB CHECK/UNIQUE constraints, concurrency tests (duplicate-SKU race, lost-update race) | Implemented, passing |
 | OpenAPI 3.1 contract with drift test | `contracts/openapi/product-service.json` |
-| Compose file with PostgreSQL (per-service database and non-superuser role) | Implemented, started locally |
+| Inventory service: all-or-nothing, idempotent stock reservations with a global lock order; audited stock movements | Implemented. Tests show no oversell (40 buyers, 10 units), no deadlock and no duplicate holds, against real PostgreSQL |
+| Compose file with PostgreSQL (per-service databases and non-superuser roles) | Implemented, started locally |
 | ArchUnit layering rules | Implemented, passing |
 | Jenkinsfile (lean stages) | Written, **not yet executed on a Jenkins controller** |
 | Everything else in the architecture diagram | Planned, see the [implementation plan](docs/development/IMPLEMENTATION_PLAN.md) |
@@ -142,7 +143,8 @@ demonstrates it.
 ## Repository layout
 
 ```text
-services/product-service   catalog service (more services arrive milestone by milestone)
+services/product-service   catalog service
+services/inventory-service stock and reservations (more services arrive milestone by milestone)
 contracts/openapi          committed OpenAPI documents, checked by contract tests
 deployment/compose         PostgreSQL bootstrap for the Compose stack (compose.yaml at the root)
 config/spotbugs            static-analysis exclusions (each one justified)
@@ -155,7 +157,7 @@ Jenkinsfile                CI pipeline (Jenkins only)
 
 - [Project status](PROJECT_STATUS.md): what is implemented, validated or blocked, with evidence
 - [Implementation plan](docs/development/IMPLEMENTATION_PLAN.md) and [next steps](docs/development/NEXT_STEPS.md)
-- [Architecture overview](docs/architecture/overview.md), [catalog service](docs/architecture/catalog-service.md) and [dependency matrix](docs/architecture/dependency-matrix.md)
+- [Architecture overview](docs/architecture/overview.md), [catalog service](docs/architecture/catalog-service.md), [inventory service](docs/architecture/inventory-service.md) and [dependency matrix](docs/architecture/dependency-matrix.md)
 - [Architecture decision records](docs/adr/)
 - [Jenkins CI](docs/ci/jenkins.md)
 - [Contributing](CONTRIBUTING.md) and [security policy](SECURITY.md)

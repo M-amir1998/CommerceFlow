@@ -1,0 +1,68 @@
+spring:
+  application:
+    name: inventory-service
+
+  datasource:
+    url: ${INVENTORY_DB_URL:jdbc:postgresql://127.0.0.1:5432/inventory}
+    username: ${INVENTORY_DB_USER:inventory_app}
+    # No default: the service must not start with a guessed password (RequiredSettingsCheck).
+    password: ${INVENTORY_DB_PASSWORD}
+    hikari:
+      maximum-pool-size: ${INVENTORY_DB_POOL_SIZE:5}
+      minimum-idle: 1
+      connection-timeout: 3000
+      max-lifetime: 1800000
+      data-source-properties:
+        # Server-side guards. lock_timeout bounds how long a reservation waits for a contended
+        # stock row; the wait surfaces as a retryable lock failure instead of an unbounded hang.
+        options: "-c statement_timeout=5000 -c lock_timeout=2000 -c idle_in_transaction_session_timeout=10000"
+
+  flyway:
+    locations: classpath:db/migration
+
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: true
+
+  mvc:
+    problemdetails:
+      enabled: true
+
+server:
+  address: ${SERVER_ADDRESS:127.0.0.1}
+  port: ${SERVER_PORT:8083}
+  shutdown: graceful
+  error:
+    include-stacktrace: never
+    include-message: never
+  tomcat:
+    max-swallow-size: 64KB
+    max-http-form-post-size: 64KB
+    max-http-request-header-size: 16KB
+    connection-timeout: 5s
+
+commerceflow:
+  inventory:
+    max-reservation-ttl: PT1H
+    retry:
+      max-attempts: 3
+    expiry:
+      enabled: ${INVENTORY_EXPIRY_ENABLED:true}
+      interval: PT5S
+      batch-size: 100
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  writer-with-order-by-keys: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never

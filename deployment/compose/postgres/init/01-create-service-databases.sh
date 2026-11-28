@@ -1,7 +1,10 @@
 #!/bin/sh
-# Runs once, on first start of an empty data volume (postgres image entrypoint).
 # Creates one logical database per service, each owned by its own non-superuser login role.
-# Services cannot read each other's databases: CONNECT is revoked from PUBLIC.
+# Services cannot connect to each other's databases: CONNECT is revoked from PUBLIC.
+#
+# Idempotent: it runs automatically on first start of an empty volume (postgres entrypoint), and
+# scripts/provision-databases.sh re-runs it against an existing volume to add databases introduced
+# by later milestones. Existing roles keep their passwords, and existing databases are left alone.
 set -eu
 
 create_service_db() {
@@ -9,13 +12,20 @@ create_service_db() {
   role="$2"
   password="$3"
   # psql variables (:"x" identifier, :'x' literal) keep values out of the SQL text.
-  psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname postgres \
+  # \gexec runs CREATE DATABASE, which cannot run inside a DO block, only when it is missing.
+  psql -v ON_ERROR_STOP=1 -X -q --username "$POSTGRES_USER" --dbname postgres \
     -v db="$db" -v role="$role" -v password="$password" <<'SQL'
-CREATE ROLE :"role" LOGIN PASSWORD :'password' NOSUPERUSER NOCREATEDB NOCREATEROLE;
-CREATE DATABASE :"db" OWNER :"role";
-REVOKE ALL ON DATABASE :"db" FROM PUBLIC;
+SELECT format('CREATE ROLE %I LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE', :'role', :'password')
+WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'role')
+\gexec
+SELECT format('CREATE DATABASE %I OWNER %I', :'db', :'role')
+WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = :'db')
+\gexec
+SELECT format('REVOKE ALL ON DATABASE %I FROM PUBLIC', :'db')
+\gexec
 SQL
-  echo "created database $db owned by $role"
+  echo "database $db ready (owner $role)"
 }
 
 create_service_db catalog catalog_app "${CATALOG_DB_PASSWORD:?CATALOG_DB_PASSWORD is required}"
+create_service_db inventory inventory_app "${INVENTORY_DB_PASSWORD:?INVENTORY_DB_PASSWORD is required}"

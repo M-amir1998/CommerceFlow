@@ -5,10 +5,11 @@
 | [0001](0001-java-and-spring-versions.md) | Java 21 and Spring Boot 4.1 on a blocking servlet stack | accepted |
 | [0002](0002-monorepo-with-independent-services.md) | Maven monorepo with independently deployable services and owned databases | accepted |
 | [0003](0003-money-as-integer-minor-units.md) | Money as integer minor units with an explicit currency | accepted |
+| [0004](0004-stock-locking-strategy.md) | Stock reservations with row locks in a global order, decided under lock | accepted |
 
 Planned (written when the corresponding milestone is implemented): orchestrated saga vs
 choreography; order of inventory and payment effects; transactional outbox and inbox; Kafka
-at-least-once semantics; idempotency contract; stock lock strategy; security model; local
+at-least-once semantics; idempotency contract; security model; local
 resource profiles; Jenkins; why not distributed two-phase commit.
 
 New ADRs copy the structure of the existing ones: context, decision, consequences.

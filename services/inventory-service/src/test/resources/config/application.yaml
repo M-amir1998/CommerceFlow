@@ -1,0 +1,4 @@
+# Test classpath only; merged with (not replacing) the main application.yaml. Supplies a
+# synthetic password so RequiredSettingsCheck passes in every test context. Integration tests get
+# real connection details from Testcontainers.
+INVENTORY_DB_PASSWORD: synthetic-test-placeholder

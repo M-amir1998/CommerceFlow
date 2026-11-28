@@ -1,0 +1,17 @@
+# Integration-test profile.
+spring:
+  datasource:
+    hikari:
+      # Concurrency tests run up to 10 transactions at once.
+      maximum-pool-size: 10
+
+commerceflow:
+  inventory:
+    expiry:
+      # Tests call the expiry worker directly with a controllable clock.
+      enabled: false
+
+logging:
+  level:
+    org.testcontainers: WARN
+    com.github.dockerjava: WARN
