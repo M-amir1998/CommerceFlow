@@ -4,11 +4,10 @@ Updated at the end of every milestone. Start a new session by reading this file 
 `PROJECT_STATUS.md`, then run `git status`, `git log --oneline -5` and `git fetch` to compare
 with `origin/main`.
 
-## Immediately next: milestone 2 follow-up, then milestone 3 (inventory concurrency)
+## Immediately next: milestone 3 (inventory concurrency)
 
-1. Query-plan evidence (separate commit): generate synthetic products (for example 200k rows),
-   run `EXPLAIN (ANALYZE, BUFFERS)` for the main list queries with and without the V2 indexes,
-   and record the actual plans, row counts and timings in `docs/benchmarks/catalog-query-plans.md`.
+1. Done: query-plan study (`docs/benchmarks/catalog-query-plans.md`). Follow-up: decide whether
+   the catalog list should drop the exact `count(*)` (about 14 ms per request at 180k rows).
 2. Milestone 3: create the `services/inventory-service` module with its own `inventory` database
    (add it to `deployment/compose/postgres/init/01-create-service-databases.sh` and `.env.example`).
    - Write migrations for `stock_item(sku, on_hand, reserved, version)` with

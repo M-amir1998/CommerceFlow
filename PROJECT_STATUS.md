@@ -8,7 +8,7 @@ working, with evidence), **BLOCKED** (cannot run; prerequisite named), **PLANNED
 | Repository | https://github.com/M-amir1998/CommerceFlow |
 | Version | 0.1.0-SNAPSHOT (no release tagged) |
 | Branch | `main` |
-| Current milestone | 2 (catalog and PostgreSQL): complete locally; query-plan study next |
+| Current milestone | 2 complete (including the query-plan study); next is 3 (inventory concurrency) |
 | Last verified remote SHA | see the Git verification log below |
 | Tested OS | Windows 11 Pro 10.0.26300, Git Bash and Windows PowerShell 5.1 |
 | Hardware | 12 logical CPUs, 15.6 GiB RAM, about 70 GiB free disk |
@@ -21,7 +21,7 @@ working, with evidence), **BLOCKED** (cannot run; prerequisite named), **PLANNED
 | # | Milestone | State | Evidence |
 |---|---|---|---|
 | 1 | Foundation | VALIDATED (local) | `./mvnw clean verify`: BUILD SUCCESS, 32 tests, 0 failures, 0 skipped, SpotBugs 0 findings, Enforcer passed |
-| 2 | Catalog and PostgreSQL | VALIDATED (local) | `./mvnw clean verify -Pintegration`: 68 unit + 14 integration tests, 0 failures, 0 skipped; SpotBugs 0; manual smoke run of the jar against Compose PostgreSQL (create, stale update gives 412, wrong currency gives 400, list, actuator/env hidden). EXPLAIN study: PLANNED (next commit) |
+| 2 | Catalog and PostgreSQL | VALIDATED (local) | `./mvnw clean verify -Pintegration`: 68 unit + 14 integration tests, 0 failures, 0 skipped; SpotBugs 0; manual smoke run of the jar against Compose PostgreSQL (create, stale update gives 412, wrong currency gives 400, list, actuator/env hidden). EXPLAIN study: VALIDATED, see `docs/benchmarks/catalog-query-plans.md` (run `20261128T232911Z`, 200k synthetic rows) |
 | 3 | Inventory concurrency | PLANNED | |
 | 4 | Order domain and API | PLANNED | |
 | 5 | Event contracts and Kafka | PLANNED | |
@@ -55,7 +55,7 @@ working, with evidence), **BLOCKED** (cannot run; prerequisite named), **PLANNED
 | Jenkins pipeline | IMPLEMENTED, not executed | No Jenkins controller available. Local equivalents ran (see below). |
 | Compose, Helm, images | PLANNED | |
 | Security scans, SBOM | PLANNED | |
-| Benchmarks | PLANNED | None have been run; no performance claims are made |
+| Benchmarks | PARTIAL | Catalog SQL index study only (`docs/benchmarks/catalog-query-plans.md`). No HTTP load tests yet. |
 
 ## Test counts (latest local run)
 
@@ -102,7 +102,8 @@ branches (104/131). Reported but not gated until a baseline exists across busine
 | Milestone | Commit | Author/committer verified | Pushed | Remote SHA verified |
 |---|---|---|---|---|
 | 1 | `e1e90da` chore: bootstrap CommerceFlow Java platform | yes (M-amir1998, no trailers) | yes | `e1e90da` = `origin/main` |
-| 2 | see `git log` (subject `feat(catalog): add transactional product catalog`) | pending | pending | pending |
+| 2 | `0b2afb4` feat(catalog): add transactional product catalog | yes | yes | `0b2afb4` = `origin/main` |
+| 2b | see `git log` (subject `docs(catalog): add measured query-plan study`) | pending | pending | pending |
 
 ## Blockers
 
