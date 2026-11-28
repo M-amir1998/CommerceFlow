@@ -1,0 +1,6 @@
+# Test classpath only. Spring Boot loads classpath:/config/application.yaml IN ADDITION to the
+# main classpath:/application.yaml (it does not replace it), so this adds one value for every
+# test context: a synthetic password that satisfies RequiredSettingsCheck. Integration tests get
+# real connection details from Testcontainers (@ServiceConnection); web-slice tests have no
+# datasource at all.
+CATALOG_DB_PASSWORD: synthetic-test-placeholder

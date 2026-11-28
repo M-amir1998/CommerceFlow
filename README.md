@@ -4,9 +4,10 @@ Event-driven e-commerce microservices platform built with Java 21 and Spring Boo
 learning and portfolio project: the goal is a backend whose transactional correctness, failure
 handling and engineering trade-offs can be explained, reproduced and tested independently.
 
-> **Status: early development (milestone 1 of 16).** Only the build foundation and the catalog
-> domain core exist today. Nothing below the "Target architecture" heading is implemented yet
-> unless [PROJECT_STATUS.md](PROJECT_STATUS.md) marks it VALIDATED. No benchmarks have been run.
+> **Status: early development (milestone 2 of 16).** The build foundation and a working
+> catalog service on PostgreSQL exist today. The checkout workflow (orders, inventory, payments,
+> saga, Kafka) is not implemented yet. [PROJECT_STATUS.md](PROJECT_STATUS.md) lists what is
+> VALIDATED and with which evidence. No benchmarks have been run.
 
 ## The problem
 
@@ -44,7 +45,11 @@ business effects. Details: [docs/architecture/overview.md](docs/architecture/ove
 |---|---|
 | Maven multi-module build, Maven Wrapper (pinned and checksummed), Enforcer, Spotless, SpotBugs, JaCoCo | Implemented, runs locally |
 | `product-service` domain core: `Money` (integer minor units), `Sku`, `Product` lifecycle | Implemented, unit tested |
-| ArchUnit rule: domain has no framework dependencies | Implemented, passing |
+| Catalog REST API: CRUD, lifecycle, filter/sort allowlist, bounded paging, `ETag`/`If-Match` optimistic locking, RFC 9457 errors | Implemented, tested against real PostgreSQL (Testcontainers) |
+| Flyway migrations, DB CHECK/UNIQUE constraints, concurrency tests (duplicate-SKU race, lost-update race) | Implemented, passing |
+| OpenAPI 3.1 contract with drift test | `contracts/openapi/product-service.json` |
+| Compose file with PostgreSQL (per-service database and non-superuser role) | Implemented, started locally |
+| ArchUnit layering rules | Implemented, passing |
 | Jenkinsfile (lean stages) | Written, **not yet executed on a Jenkins controller** |
 | Everything else in the architecture diagram | Planned, see the [implementation plan](docs/development/IMPLEMENTATION_PLAN.md) |
 
@@ -72,6 +77,20 @@ $env:JAVA_HOME = (& .\scripts\bootstrap-jdk.ps1 -PrintHome)
 .\mvnw.cmd verify
 ```
 
+### Run the catalog service locally (needs Docker)
+
+```bash
+scripts/init-env.sh                          # writes .env with random local passwords (git-ignored)
+docker compose up -d --wait postgres         # PostgreSQL on 127.0.0.1:5432
+./mvnw -pl services/product-service package -DskipTests
+set -a; . ./.env; set +a                     # export the generated credentials
+java -jar services/product-service/target/product-service-0.1.0-SNAPSHOT.jar
+```
+
+PowerShell: `.\scripts\init-env.ps1`, then
+`Get-Content .env | ForEach-Object { if ($_ -match '^([A-Z_]+)=(.*)$') { Set-Item "env:$($Matches[1])" $Matches[2] } }`
+before `java -jar ...`.
+
 Other useful commands:
 
 | Command | Purpose |
@@ -81,6 +100,31 @@ Other useful commands:
 | `./mvnw spotless:apply` | Format the code (google-java-format) |
 | `scripts/storage-status.sh` | Disk usage of project-owned paths |
 | `scripts/clean.sh` | Dry run of build-output cleanup; `--yes` to delete |
+| `docker compose down` | Stop the local stack (data kept in the `commerceflow_postgres-data` volume) |
+
+## API examples (catalog)
+
+```bash
+# Create (admin routes are unauthenticated until milestone 9; the service binds to loopback)
+curl -i -X POST http://127.0.0.1:8081/api/v1/admin/products   -H 'Content-Type: application/json'   -d '{"sku":"mug-blue-01","name":"Blue mug","price":{"amountMinor":1299,"currency":"EUR"}}'
+# -> 201 Created, Location: /api/v1/products/<id>, ETag: "0"
+
+# Update requires the current version; a stale one is rejected instead of overwriting
+curl -X PUT http://127.0.0.1:8081/api/v1/admin/products/<id> -H 'If-Match: "0"'   -H 'Content-Type: application/json'   -d '{"name":"Blue mug","price":{"amountMinor":1499,"currency":"EUR"}}'
+
+# List: allowlisted sort fields, bounded page size
+curl 'http://127.0.0.1:8081/api/v1/products?sort=price,desc&size=5&skuPrefix=MUG-'
+```
+
+```powershell
+$body = @{ sku = 'mug-blue-01'; name = 'Blue mug'; price = @{ amountMinor = 1299; currency = 'EUR' } } | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8081/api/v1/admin/products -ContentType 'application/json' -Body $body
+Invoke-RestMethod 'http://127.0.0.1:8081/api/v1/products?sort=price,desc&size=5'
+```
+
+Errors are `application/problem+json`, for example
+`{"status":412,"code":"STALE_VERSION","type":"urn:commerceflow:problem:stale-version",...}`.
+Full API: [docs/architecture/catalog-service.md](docs/architecture/catalog-service.md).
 
 ## Guarantees and limitations (design intent)
 
@@ -98,7 +142,9 @@ demonstrates it.
 ## Repository layout
 
 ```text
-services/product-service   catalog domain (more services arrive milestone by milestone)
+services/product-service   catalog service (more services arrive milestone by milestone)
+contracts/openapi          committed OpenAPI documents, checked by contract tests
+deployment/compose         PostgreSQL bootstrap for the Compose stack (compose.yaml at the root)
 config/spotbugs            static-analysis exclusions (each one justified)
 scripts/                   doctor, storage status, JDK bootstrap, guarded cleanup
 docs/                      architecture, ADRs, development plan, CI
@@ -109,7 +155,7 @@ Jenkinsfile                CI pipeline (Jenkins only)
 
 - [Project status](PROJECT_STATUS.md): what is implemented, validated or blocked, with evidence
 - [Implementation plan](docs/development/IMPLEMENTATION_PLAN.md) and [next steps](docs/development/NEXT_STEPS.md)
-- [Architecture overview](docs/architecture/overview.md) and [dependency matrix](docs/architecture/dependency-matrix.md)
+- [Architecture overview](docs/architecture/overview.md), [catalog service](docs/architecture/catalog-service.md) and [dependency matrix](docs/architecture/dependency-matrix.md)
 - [Architecture decision records](docs/adr/)
 - [Jenkins CI](docs/ci/jenkins.md)
 - [Contributing](CONTRIBUTING.md) and [security policy](SECURITY.md)

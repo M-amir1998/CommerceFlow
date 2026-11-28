@@ -21,7 +21,7 @@ public record Money(long minorUnits, Currency currency) {
   public Money {
     Objects.requireNonNull(currency, "currency");
     if (currency.getDefaultFractionDigits() < 0) {
-      throw new IllegalArgumentException(
+      throw new DomainValidationException(
           "Currency " + currency.getCurrencyCode() + " has no defined minor unit");
     }
   }
@@ -34,22 +34,27 @@ public record Money(long minorUnits, Currency currency) {
   /**
    * Parses a decimal string such as {@code "12.50"}.
    *
-   * @throws IllegalArgumentException if the value has more fraction digits than the currency allows
-   *     or does not fit in a {@code long} number of minor units
+   * @throws DomainValidationException if the value is not a number, has more fraction digits than
+   *     the currency allows or does not fit in a {@code long} number of minor units
    */
   public static Money parse(String decimalAmount, String currencyCode) {
     Objects.requireNonNull(decimalAmount, "decimalAmount");
     Currency currency = Currency.getInstance(currencyCode);
-    BigDecimal value = new BigDecimal(decimalAmount.trim());
+    BigDecimal value;
+    try {
+      value = new BigDecimal(decimalAmount.trim());
+    } catch (NumberFormatException e) {
+      throw new DomainValidationException("Amount is not a decimal number", e);
+    }
     int digits = currency.getDefaultFractionDigits();
     if (value.stripTrailingZeros().scale() > digits) {
-      throw new IllegalArgumentException(
+      throw new DomainValidationException(
           "Amount " + decimalAmount + " has more than " + digits + " fraction digits");
     }
     try {
       return new Money(value.movePointRight(digits).longValueExact(), currency);
     } catch (ArithmeticException e) {
-      throw new IllegalArgumentException("Amount " + decimalAmount + " is out of range", e);
+      throw new DomainValidationException("Amount " + decimalAmount + " is out of range", e);
     }
   }
 
@@ -96,7 +101,7 @@ public record Money(long minorUnits, Currency currency) {
   private void requireSameCurrency(Money other) {
     Objects.requireNonNull(other, "other");
     if (!isSameCurrency(other)) {
-      throw new IllegalArgumentException(
+      throw new DomainValidationException(
           "Currency mismatch: "
               + currency.getCurrencyCode()
               + " vs "

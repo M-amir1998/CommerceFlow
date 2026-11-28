@@ -1,0 +1,5 @@
+# Integration-test profile (Testcontainers supplies the datasource via @ServiceConnection).
+logging:
+  level:
+    org.testcontainers: WARN
+    com.github.dockerjava: WARN

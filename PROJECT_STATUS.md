@@ -8,19 +8,20 @@ working, with evidence), **BLOCKED** (cannot run; prerequisite named), **PLANNED
 | Repository | https://github.com/M-amir1998/CommerceFlow |
 | Version | 0.1.0-SNAPSHOT (no release tagged) |
 | Branch | `main` |
-| Current milestone | 1 (foundation): complete locally |
-| Last verified remote SHA | recorded in the milestone log below after each push |
+| Current milestone | 2 (catalog and PostgreSQL): complete locally; query-plan study next |
+| Last verified remote SHA | see the Git verification log below |
 | Tested OS | Windows 11 Pro 10.0.26300, Git Bash and Windows PowerShell 5.1 |
 | Hardware | 12 logical CPUs, 15.6 GiB RAM, about 70 GiB free disk |
 | Java / build | Temurin 21.0.13.1+2 (portable, in `.local/`), Maven 3.9.16 via Wrapper 3.3.4 |
-| Frameworks | Spring Boot 4.1.3, Spring Framework 7.0.11, Spring Cloud 2025.1.5 (BOM only) |
+| Frameworks | Spring Boot 4.1.3, Spring Framework 7.0.11, Hibernate 7.4.15, Flyway 12.4.0, Spring Cloud 2025.1.5 (BOM only) |
+| Containers | Docker Desktop, Engine 29.8.1 (8 GB VM limit); PostgreSQL 18.7 (pinned digest) |
 
 ## Milestones
 
 | # | Milestone | State | Evidence |
 |---|---|---|---|
 | 1 | Foundation | VALIDATED (local) | `./mvnw clean verify`: BUILD SUCCESS, 32 tests, 0 failures, 0 skipped, SpotBugs 0 findings, Enforcer passed |
-| 2 | Catalog and PostgreSQL | PLANNED | |
+| 2 | Catalog and PostgreSQL | VALIDATED (local) | `./mvnw clean verify -Pintegration`: 68 unit + 14 integration tests, 0 failures, 0 skipped; SpotBugs 0; manual smoke run of the jar against Compose PostgreSQL (create, stale update gives 412, wrong currency gives 400, list, actuator/env hidden). EXPLAIN study: PLANNED (next commit) |
 | 3 | Inventory concurrency | PLANNED | |
 | 4 | Order domain and API | PLANNED | |
 | 5 | Event contracts and Kafka | PLANNED | |
@@ -44,9 +45,13 @@ working, with evidence), **BLOCKED** (cannot run; prerequisite named), **PLANNED
 | Maven Wrapper | VALIDATED | Maven distribution SHA-256 pinned; download verified |
 | `product-service` domain (`Money`, `Sku`, `Product`) | VALIDATED | 30 unit tests |
 | ArchUnit: domain depends only on the JDK | VALIDATED | 1 rule, passing |
-| `product-service` Spring context | VALIDATED | context-load smoke test |
-| Other services, contracts, Kafka, PostgreSQL, Redis, Keycloak | PLANNED | |
-| Integration tests (Testcontainers) | BLOCKED | Docker Desktop installed but daemon not running on 2026-11-28; none written yet |
+| Catalog REST API (CRUD, lifecycle, filter/sort allowlist, paging, ETag/If-Match, RFC 9457) | VALIDATED | `ProductWebTest` (13), `ProductApiIT` (3) |
+| Catalog persistence (Flyway V1-V2, constraints, optimistic locking, explicit-SQL search) | VALIDATED | `ProductPersistenceIT` (10, including 2 race tests repeated 3x each) |
+| OpenAPI contract (`contracts/openapi/product-service.json`) | VALIDATED | `OpenApiContractIT` |
+| Fail-fast on missing DB password | VALIDATED | `RequiredSettingsCheckTest`, plus manual run (exit 1 with a clear message) |
+| Compose PostgreSQL (per-service DB, non-superuser role, loopback port, memory limit 512M) | VALIDATED (local) | `docker compose up -d --wait postgres`; role `catalog_app` has rolsuper=f, rolcreatedb=f |
+| Other services, contracts, Kafka, Redis, Keycloak | PLANNED | |
+| Integration tests (Testcontainers) | VALIDATED | Docker Desktop started 2026-11-28; 14 ITs pass |
 | Jenkins pipeline | IMPLEMENTED, not executed | No Jenkins controller available. Local equivalents ran (see below). |
 | Compose, Helm, images | PLANNED | |
 | Security scans, SBOM | PLANNED | |
@@ -56,18 +61,20 @@ working, with evidence), **BLOCKED** (cannot run; prerequisite named), **PLANNED
 
 | Suite | Pass | Fail | Skip | Command |
 |---|---|---|---|---|
-| Unit + ArchUnit (product-service) | 32 | 0 | 0 | `./mvnw clean verify` |
-| Integration | not run | | | BLOCKED: no Docker daemon |
+| Unit + web slice + ArchUnit (product-service) | 68 | 0 | 0 | `./mvnw clean verify` |
+| Integration, Testcontainers PostgreSQL (product-service) | 14 | 0 | 0 | `./mvnw clean verify -Pintegration` |
 
-Coverage is reported (`services/product-service/target/site/jacoco/`) but not gated until a
-baseline exists across business modules.
+Coverage (product-service, unit + integration, JaCoCo): 96.0% of lines (453/472) and 79.4% of
+branches (104/131). Reported but not gated until a baseline exists across business modules.
 
 ## Invariants
 
 | Invariant | State |
 |---|---|
 | Money never uses floating point; arithmetic overflow fails loudly | VALIDATED (`MoneyTest`) |
-| Product price strictly positive; name non-blank and bounded; SKU canonical | VALIDATED (`ProductTest`, `SkuTest`) |
+| Product price strictly positive; name non-blank and bounded; SKU canonical | VALIDATED (Java: `ProductTest`, `SkuTest`; DB constraints: `ProductPersistenceIT`) |
+| SKU unique under concurrent creates (8 threads) | VALIDATED (`concurrentCreatesOfOneSkuProduceExactlyOneProduct`, 3 repetitions) |
+| No lost update between two concurrent writers | VALIDATED (`concurrentUpdatesFromTheSameVersionLetExactlyOneWin`, 3 repetitions) |
 | Stock, reservation, idempotency, saga, payment invariants | PLANNED |
 
 ## Decisions made without explicit guidance
@@ -81,6 +88,12 @@ baseline exists across business modules.
 - **google-java-format 1.36.1:** 1.37.0 fails inside Spotless 3.12.0.
 - **`commons-logging` allowed:** Spring Framework 7 depends on it directly.
 - **Strictly positive prices:** the brief says both "non-negative" and "positive" (ADR 0003).
+- **Started Docker Desktop:** it was already installed and configured. Starting it needed no
+  installation or elevation, and free RAM was checked first (4.2 GiB free).
+- **List queries via explicit SQL (`JdbcClient`), writes via JPA:** keeps the SQL easy to EXPLAIN
+  and shows both approaches. See `docs/architecture/catalog-service.md`.
+- **Deactivation does not affect accepted orders:** they keep their price snapshot
+  (`docs/architecture/catalog-service.md`).
 - **Group id `io.github.m-amir1998.commerceflow`, package `io.github.mamir1998.commerceflow`:**
   based on a namespace the owner controls (GitHub), not an unowned domain.
 
@@ -88,10 +101,13 @@ baseline exists across business modules.
 
 | Milestone | Commit | Author/committer verified | Pushed | Remote SHA verified |
 |---|---|---|---|---|
-| 1 | see `git log` (subject `chore: bootstrap CommerceFlow Java platform`) | pending | pending | pending |
+| 1 | `e1e90da` chore: bootstrap CommerceFlow Java platform | yes (M-amir1998, no trailers) | yes | `e1e90da` = `origin/main` |
+| 2 | see `git log` (subject `feat(catalog): add transactional product catalog`) | pending | pending | pending |
 
 ## Blockers
 
-1. **Docker daemon not running:** blocks Testcontainers integration tests, Compose and image
-   builds. Docker Desktop is installed; it needs to be started (milestone 2 attempts this).
-2. **No Jenkins controller:** the pipeline is unexecuted. Local equivalents are reported instead.
+1. **No Jenkins controller:** the pipeline is unexecuted. Local equivalents are reported instead.
+2. **No authentication yet** (milestone 9): catalog admin routes are open but bound to loopback.
+
+Resolved: Docker Desktop was installed but stopped. It was started on 2026-11-28 (WSL2 backend
+already configured, no elevation or installation needed).

@@ -1,6 +1,7 @@
 package io.github.mamir1998.commerceflow.product;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.junit.AnalyzeClasses;
@@ -8,8 +9,15 @@ import com.tngtech.archunit.junit.ArchTest;
 import com.tngtech.archunit.lang.ArchRule;
 
 /**
- * Keeps the domain model free of framework code: business rules must be testable with plain JUnit
- * and must not change when the web or persistence technology changes.
+ * Layering rules (see docs/architecture/overview.md):
+ *
+ * <pre>
+ *   adapter.in.web  ──►  application  ──►  domain
+ *   adapter.out.*   ──►  application (implements its ports)
+ * </pre>
+ *
+ * The domain is framework-free, the application layer does not know which adapters exist, and
+ * adapters do not call each other.
  */
 @AnalyzeClasses(
     packages = "io.github.mamir1998.commerceflow.product",
@@ -24,4 +32,32 @@ class ArchitectureTest {
           .should()
           .onlyDependOnClassesThat()
           .resideInAnyPackage("java..", "..product.domain..");
+
+  @ArchTest
+  static final ArchRule applicationDoesNotDependOnAdapters =
+      noClasses()
+          .that()
+          .resideInAPackage("..product.application..")
+          .should()
+          .dependOnClassesThat()
+          .resideInAPackage("..product.adapter..");
+
+  @ArchTest
+  static final ArchRule applicationDoesNotUseWebOrJpa =
+      noClasses()
+          .that()
+          .resideInAPackage("..product.application..")
+          .should()
+          .dependOnClassesThat()
+          .resideInAnyPackage(
+              "org.springframework.web..", "jakarta.persistence..", "org.hibernate..");
+
+  @ArchTest
+  static final ArchRule webAdapterDoesNotTouchPersistence =
+      noClasses()
+          .that()
+          .resideInAPackage("..adapter.in..")
+          .should()
+          .dependOnClassesThat()
+          .resideInAPackage("..adapter.out..");
 }

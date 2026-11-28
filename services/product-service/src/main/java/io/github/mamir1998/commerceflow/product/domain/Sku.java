@@ -19,7 +19,7 @@ public record Sku(String value) {
   public Sku {
     Objects.requireNonNull(value, "value");
     if (!CANONICAL.matcher(value).matches()) {
-      throw new IllegalArgumentException(
+      throw new DomainValidationException(
           "SKU must be 3-40 characters of A-Z, 0-9 or '-', starting with a letter or digit");
     }
   }

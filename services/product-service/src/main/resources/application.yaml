@@ -2,6 +2,42 @@ spring:
   application:
     name: product-service
 
+  datasource:
+    url: ${CATALOG_DB_URL:jdbc:postgresql://127.0.0.1:5432/catalog}
+    username: ${CATALOG_DB_USER:catalog_app}
+    # No default: the service must not start with a guessed password.
+    password: ${CATALOG_DB_PASSWORD}
+    hikari:
+      # Small, bounded pool. Requests wait at most connection-timeout for a connection.
+      maximum-pool-size: ${CATALOG_DB_POOL_SIZE:5}
+      minimum-idle: 1
+      connection-timeout: 3000
+      max-lifetime: 1800000
+      data-source-properties:
+        # Server-side guards: no statement may run longer than 5 s, wait for a lock longer than
+        # 2 s, or sit idle inside an open transaction for more than 10 s.
+        options: "-c statement_timeout=5000 -c lock_timeout=2000 -c idle_in_transaction_session_timeout=10000"
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      # Flyway owns the schema; Hibernate only checks that the mapping matches it.
+      ddl-auto: validate
+    properties:
+      hibernate.jdbc.time_zone: UTC
+
+  flyway:
+    locations: classpath:db/migration
+
+  jackson:
+    deserialization:
+      # Reject unknown JSON fields (protects against mass assignment and client typos).
+      fail-on-unknown-properties: true
+
+  mvc:
+    problemdetails:
+      enabled: true
+
 server:
   # Loopback by default; containers override with SERVER_ADDRESS=0.0.0.0.
   address: ${SERVER_ADDRESS:127.0.0.1}
@@ -10,6 +46,23 @@ server:
   error:
     include-stacktrace: never
     include-message: never
+  tomcat:
+    max-swallow-size: 64KB
+    max-http-form-post-size: 64KB
+    max-http-request-header-size: 16KB
+    connection-timeout: 5s
+
+commerceflow:
+  catalog:
+    currency: ${CATALOG_CURRENCY:EUR}
+    default-page-size: 20
+    max-page-size: 100
+    max-page-number: 10000
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  writer-with-order-by-keys: true
 
 management:
   endpoints:

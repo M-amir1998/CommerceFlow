@@ -4,7 +4,7 @@ Versions listed as **resolved** were seen in an actual local build (`./mvnw depe
 the date shown. Versions listed as **pinned, not yet used** are chosen but not yet exercised by
 the build. Anything not in this table is unverified.
 
-Verified on 2026-11-28, Windows 11 Pro, Temurin 21.0.13.1+2.
+Verified on 2026-11-28/29, Windows 11 Pro, Temurin 21.0.13.1+2, Docker Engine 29.8.1 (Docker Desktop).
 
 ## Platform
 
@@ -29,7 +29,19 @@ Verified on 2026-11-28, Windows 11 Pro, Temurin 21.0.13.1+2.
 | AssertJ | 3.27.7 | resolved |
 | Mockito | 5.23.0 | resolved |
 | ArchUnit (not in Boot BOM) | 1.5.1 | resolved |
-| springdoc-openapi (not in Boot BOM) | 3.2.x (built against Boot 4.1.2) | planned for milestone 2; verify on first use |
+| springdoc-openapi-starter-webmvc-api (not in Boot BOM) | 3.2.0 | resolved. Built against Boot 4.1.2. 3.2.1 targets Boot 4.2.0, so it is not used. API-docs only; no Swagger UI is bundled. |
+| Jackson 2 (`com.fasterxml.jackson`, via swagger-core) | 2.21.8 | resolved. Pulled in by springdoc next to Boot's Jackson 3. The application itself uses Jackson 3. |
+| Hibernate ORM | 7.4.15.Final | resolved |
+| HikariCP | 7.0.2 | resolved |
+| Flyway (core + database-postgresql) | 12.4.0 | resolved |
+| PostgreSQL JDBC driver | 42.7.14 | resolved |
+| Testcontainers (junit-jupiter, postgresql) | 2.0.5 | resolved; `org.testcontainers.postgresql.PostgreSQLContainer` |
+
+## Container images
+
+| Image | Reference | Status |
+|---|---|---|
+| PostgreSQL | `postgres:18.7-alpine3.24@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71` | pulled and run (Compose and Testcontainers). 18.x chosen over the new 19.0. |
 
 ## Build plugins (explicitly pinned in the parent POM)
 

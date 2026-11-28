@@ -116,7 +116,7 @@ public final class Product {
     Objects.requireNonNull(candidate, "name");
     String trimmed = candidate.strip();
     if (trimmed.isEmpty() || trimmed.length() > MAX_NAME_LENGTH) {
-      throw new IllegalArgumentException(
+      throw new DomainValidationException(
           "Product name must be 1-" + MAX_NAME_LENGTH + " non-blank characters");
     }
     return trimmed;
@@ -125,7 +125,7 @@ public final class Product {
   private static Money validPrice(Money candidate) {
     Objects.requireNonNull(candidate, "price");
     if (!candidate.isPositive()) {
-      throw new IllegalArgumentException("Product price must be positive, was " + candidate);
+      throw new DomainValidationException("Product price must be positive, was " + candidate);
     }
     return candidate;
   }
