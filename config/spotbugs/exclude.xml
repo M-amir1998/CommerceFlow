@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Project-wide SpotBugs exclusions. Each entry needs a reason.
+-->
+<FindBugsFilter>
+  <!--
+    EI_EXPOSE_REP / EI_EXPOSE_REP2 flag every constructor-injected Spring bean and every
+    record that holds an already-immutable List.copyOf(...) value. Immutability is enforced
+    in code (List.copyOf, records) and reviewed instead.
+  -->
+  <Match>
+    <Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2"/>
+  </Match>
+  <!-- Constructors that validate arguments and throw are intentional for value objects. -->
+  <Match>
+    <Bug pattern="CT_CONSTRUCTOR_THROW"/>
+  </Match>
+</FindBugsFilter>

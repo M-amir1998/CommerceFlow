@@ -1,0 +1,32 @@
+# Build output
+target/
+*.class
+*.jar
+!.mvn/wrapper/maven-wrapper.jar
+
+# Project-owned local state (portable JDK, downloads, generated data)
+.local/
+data/
+results/*/raw/
+*.log
+
+# Secrets and local environment
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.jks
+
+# IDE / tooling
+.idea/
+*.iml
+.vscode/
+.claude/
+.settings/
+.project
+.classpath
+.factorypath
+.DS_Store
+Thumbs.db

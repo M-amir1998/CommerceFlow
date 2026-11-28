@@ -1,0 +1,119 @@
+# CommerceFlow
+
+Event-driven e-commerce microservices platform built with Java 21 and Spring Boot. It is a
+learning and portfolio project: the goal is a backend whose transactional correctness, failure
+handling and engineering trade-offs can be explained, reproduced and tested independently.
+
+> **Status: early development (milestone 1 of 16).** Only the build foundation and the catalog
+> domain core exist today. Nothing below the "Target architecture" heading is implemented yet
+> unless [PROJECT_STATUS.md](PROJECT_STATUS.md) marks it VALIDATED. No benchmarks have been run.
+
+## The problem
+
+Accept orders for limited stock under concurrent requests. Coordinate inventory and a
+**simulated** payment provider across independent service databases. Survive duplicate messages,
+crashes and partial failures. Prove it with tests and measured workloads, not claims.
+
+## Target architecture
+
+```mermaid
+flowchart LR
+  client([Client]) --> gw[API gateway]
+  gw --> product[Product service]
+  gw --> order[Order service<br/>saga orchestrator]
+  order <-- commands / events --> kafka[(Kafka)]
+  kafka <--> inventory[Inventory service]
+  kafka <--> payment[Payment service<br/>simulated provider]
+  kafka --> notify[Notification worker]
+  product --- pdb[(catalog DB)]
+  order --- odb[(orders DB)]
+  inventory --- idb[(inventory DB)]
+  payment --- paydb[(payments DB)]
+  kc[Keycloak OIDC] -. tokens .- gw
+```
+
+Each service owns its own PostgreSQL database and schema migrations. There is no distributed
+ACID transaction. The order service runs an orchestrated saga (reserve stock, authorize payment,
+commit stock, capture payment, confirm), with explicit compensation, a transactional outbox and
+idempotent inbox consumers. Kafka delivery is designed as **at-least-once** with idempotent
+business effects. Details: [docs/architecture/overview.md](docs/architecture/overview.md).
+
+## What exists today
+
+| Area | State |
+|---|---|
+| Maven multi-module build, Maven Wrapper (pinned and checksummed), Enforcer, Spotless, SpotBugs, JaCoCo | Implemented, runs locally |
+| `product-service` domain core: `Money` (integer minor units), `Sku`, `Product` lifecycle | Implemented, unit tested |
+| ArchUnit rule: domain has no framework dependencies | Implemented, passing |
+| Jenkinsfile (lean stages) | Written, **not yet executed on a Jenkins controller** |
+| Everything else in the architecture diagram | Planned, see the [implementation plan](docs/development/IMPLEMENTATION_PLAN.md) |
+
+## Quick start
+
+Requirements: JDK 21, Git. Docker is needed later for integration tests and the local stack.
+
+If you don't have a JDK, `scripts/bootstrap-jdk.sh` (Bash) or `scripts\bootstrap-jdk.ps1`
+(PowerShell) downloads a portable Temurin 21 into the git-ignored `.local/` folder and verifies
+its checksum. It needs no admin rights and does not change PATH.
+
+```bash
+# Bash (Linux, macOS, WSL, Git Bash)
+scripts/bootstrap-jdk.sh                      # optional
+export JAVA_HOME="$(scripts/bootstrap-jdk.sh --print-home)"
+scripts/doctor.sh                             # read-only environment check
+./mvnw verify                                 # format check, unit tests, SpotBugs, coverage report
+```
+
+```powershell
+# Windows PowerShell
+.\scripts\bootstrap-jdk.ps1                   # optional
+$env:JAVA_HOME = (& .\scripts\bootstrap-jdk.ps1 -PrintHome)
+.\scripts\doctor.ps1
+.\mvnw.cmd verify
+```
+
+Other useful commands:
+
+| Command | Purpose |
+|---|---|
+| `./mvnw test` | Unit tests only; no Docker, database or broker required |
+| `./mvnw -Pintegration verify` | Adds Testcontainers integration tests (needs Docker) |
+| `./mvnw spotless:apply` | Format the code (google-java-format) |
+| `scripts/storage-status.sh` | Disk usage of project-owned paths |
+| `scripts/clean.sh` | Dry run of build-output cleanup; `--yes` to delete |
+
+## Guarantees and limitations (design intent)
+
+These are the design targets. Each is marked VALIDATED in `PROJECT_STATUS.md` only once a test
+demonstrates it.
+
+- No oversell: reserved stock never exceeds stock on hand (guarded SQL updates, DB constraints).
+- At most one simulated capture per order payment operation (provider-side idempotency keys).
+- Duplicate events are no-ops (inbox table keyed by consumer and event id).
+- Confirmed implies captured and stock committed. Unresolved compensation is never shown as success.
+- **Not** claimed: exactly-once delivery, high availability (local Kafka and PostgreSQL are
+  single node), production readiness, PCI or any other compliance. Payments are simulated; no
+  real card data or money is involved.
+
+## Repository layout
+
+```text
+services/product-service   catalog domain (more services arrive milestone by milestone)
+config/spotbugs            static-analysis exclusions (each one justified)
+scripts/                   doctor, storage status, JDK bootstrap, guarded cleanup
+docs/                      architecture, ADRs, development plan, CI
+Jenkinsfile                CI pipeline (Jenkins only)
+```
+
+## Documentation
+
+- [Project status](PROJECT_STATUS.md): what is implemented, validated or blocked, with evidence
+- [Implementation plan](docs/development/IMPLEMENTATION_PLAN.md) and [next steps](docs/development/NEXT_STEPS.md)
+- [Architecture overview](docs/architecture/overview.md) and [dependency matrix](docs/architecture/dependency-matrix.md)
+- [Architecture decision records](docs/adr/)
+- [Jenkins CI](docs/ci/jenkins.md)
+- [Contributing](CONTRIBUTING.md) and [security policy](SECURITY.md)
+
+## License
+
+[MIT](LICENSE). Repository: https://github.com/M-amir1998/CommerceFlow

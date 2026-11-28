@@ -1,0 +1,5 @@
+# Only service jars and Dockerfiles are needed in build contexts.
+**
+!services/*/target/*.jar
+!services/*/Dockerfile
+!deployment/docker/
