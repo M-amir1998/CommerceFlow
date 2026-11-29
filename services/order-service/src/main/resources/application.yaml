@@ -54,7 +54,12 @@ spring:
       max-poll-records: 50
       key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
       value-deserializer: org.apache.kafka.common.serialization.ByteArrayDeserializer
+    template:
+      # Producer spans; the trace context travels in the record headers.
+      observation-enabled: true
     listener:
+      # Consumer spans continue the producer's trace.
+      observation-enabled: true
       ack-mode: manual_immediate
       concurrency: 1
 
@@ -128,10 +133,48 @@ springdoc:
   writer-with-order-by-keys: true
 
 management:
+  metrics:
+    distribution:
+      # Histogram buckets for p95 and p99 in Prometheus, bounded to 5 ms to 10 s (a few dozen buckets).
+      percentiles-histogram:
+        http.server.requests: true
+      minimum-expected-value:
+        http.server.requests: 5ms
+      maximum-expected-value:
+        http.server.requests: 10s
+  # Observability (docs/observability/README.md). Metric labels stay bounded: no ids, no raw paths.
+  tracing:
+    sampling:
+      probability: ${TRACING_SAMPLING_PROBABILITY:1.0}
+    # W3C trace context only. Baggage is neither propagated nor accepted: arbitrary key-value
+    # pairs from callers must not travel through the system.
+    baggage:
+      enabled: false
+    propagation:
+      consume: [W3C]
+      produce: [W3C]
+  # Spans are always created and W3C context always propagated (trace ids appear in every log
+  # line). They are exported only when an OTLP endpoint is configured: Boot creates no exporter
+  # without management.opentelemetry.tracing.export.otlp.endpoint, which compose.observe.yaml sets.
+  # (Disabling management.tracing.export would also switch propagation off.)
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          timeout: 5s
+  otlp:
+    metrics:
+      export:
+        # Metrics are pulled by Prometheus; no OTLP push.
+        enabled: false
+  logging:
+    export:
+      otlp:
+        enabled: false
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,prometheus
   endpoint:
     health:
       probes:

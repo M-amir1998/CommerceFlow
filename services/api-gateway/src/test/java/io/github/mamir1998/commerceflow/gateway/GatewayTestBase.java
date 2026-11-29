@@ -73,6 +73,7 @@ abstract class GatewayTestBase {
     r.add("CATALOG_BASE_URL", UPSTREAM::baseUrl);
     r.add("ORDERS_BASE_URL", UPSTREAM::baseUrl);
     r.add("GATEWAY_RESPONSE_TIMEOUT", () -> "1s");
+    r.add("MANAGEMENT_PORT", () -> "0");
   }
 
   static String issuer() {

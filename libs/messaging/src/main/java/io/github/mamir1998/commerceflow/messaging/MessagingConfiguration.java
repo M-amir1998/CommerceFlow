@@ -37,9 +37,20 @@ public class MessagingConfiguration {
     return new EnvelopeCodec();
   }
 
+  /** Micrometer Tracing when the service has it (all do), otherwise no trace propagation. */
   @Bean
-  OutboxWriter outboxWriter(JdbcClient jdbc, EnvelopeCodec codec) {
-    return new OutboxWriter(jdbc, codec);
+  @ConditionalOnMissingBean
+  TracePropagation tracePropagation(
+      ObjectProvider<io.micrometer.tracing.Tracer> tracer,
+      ObjectProvider<io.micrometer.tracing.propagation.Propagator> propagator) {
+    io.micrometer.tracing.Tracer t = tracer.getIfAvailable();
+    io.micrometer.tracing.propagation.Propagator p = propagator.getIfAvailable();
+    return t == null || p == null ? TracePropagation.NONE : new TracePropagation.Micrometer(t, p);
+  }
+
+  @Bean
+  OutboxWriter outboxWriter(JdbcClient jdbc, EnvelopeCodec codec, TracePropagation tracing) {
+    return new OutboxWriter(jdbc, codec, tracing);
   }
 
   @Bean
@@ -57,8 +68,9 @@ public class MessagingConfiguration {
    * messages to the DLQ, database outages retried indefinitely, other errors retried briefly.
    */
   @Bean
-  CommonErrorHandler kafkaConsumerErrorHandler(KafkaTemplate<String, byte[]> kafka) {
-    return ConsumerErrorHandling.deadLetteringErrorHandler(kafka);
+  CommonErrorHandler kafkaConsumerErrorHandler(
+      KafkaTemplate<String, byte[]> kafka, MeterRegistry meters) {
+    return ConsumerErrorHandling.deadLetteringErrorHandler(kafka, meters);
   }
 
   @Bean
@@ -71,6 +83,7 @@ public class MessagingConfiguration {
       Clock clock,
       @Value("${spring.application.name}") String producerName,
       ObjectProvider<RelayFaultHook> faultHook,
+      TracePropagation tracing,
       MeterRegistry meters) {
     return new OutboxRelay(
         store,
@@ -81,6 +94,7 @@ public class MessagingConfiguration {
         clock,
         producerName,
         faultHook.getIfAvailable(() -> RelayFaultHook.NONE),
+        tracing,
         meters);
   }
 

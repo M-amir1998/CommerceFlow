@@ -43,6 +43,8 @@ x-depends-on-data: &depends-on-data
 
 x-service-env: &service-env
   SERVER_ADDRESS: 0.0.0.0
+  # One JSON object per line (Elastic Common Schema), including trace and span ids.
+  LOGGING_STRUCTURED_FORMAT_CONSOLE: ecs
   KAFKA_BOOTSTRAP_SERVERS: kafka:29092
   # Tokens are issued for the public Keycloak URL (the issuer). Inside the network the signing
   # keys are fetched from the container directly; the issuer claim is still checked.
@@ -361,6 +363,8 @@ services:
       <<: *service-env
       CATALOG_BASE_URL: http://product-service:8081
       ORDERS_BASE_URL: http://order-service:8082
+      # Actuator (metrics) on 9080 inside the network only; not published.
+      MANAGEMENT_ADDRESS: 0.0.0.0
       REDIS_HOST: redis
       REDIS_PASSWORD: ${REDIS_PASSWORD:?run scripts/init-env.sh}
     depends_on:
@@ -373,7 +377,7 @@ services:
     ports:
       - "127.0.0.1:${GATEWAY_HOST_PORT:-8080}:8080"
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/actuator/health/readiness || exit 1"]
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/readyz || exit 1"]
       interval: 10s
       timeout: 3s
       retries: 18

@@ -31,7 +31,8 @@ public class OutboxStore {
       UUID correlationId,
       UUID causationId,
       int attempts,
-      Instant createdAt) {}
+      Instant createdAt,
+      String traceParent) {}
 
   /** Backlog gauge values. */
   public record Backlog(long pending, long failed, Optional<Instant> oldestPendingCreatedAt) {}
@@ -76,7 +77,7 @@ public class OutboxStore {
             WHERE m.id = c.id
             RETURNING m.id, m.seq, m.aggregate_type, m.aggregate_id, m.aggregate_version,
                       m.message_type, m.schema_version, m.topic, m.message_key, m.payload::text AS payload,
-                      m.correlation_id, m.causation_id, m.attempts, m.created_at
+                      m.correlation_id, m.causation_id, m.attempts, m.created_at, m.trace_parent
             """)
         .param("now", utc(now))
         .param("leaseUntil", utc(leaseUntil))
@@ -169,7 +170,8 @@ public class OutboxStore {
         rs.getObject("correlation_id", UUID.class),
         rs.getObject("causation_id", UUID.class),
         rs.getInt("attempts"),
-        rs.getObject("created_at", OffsetDateTime.class).toInstant());
+        rs.getObject("created_at", OffsetDateTime.class).toInstant(),
+        rs.getString("trace_parent"));
   }
 
   private static OffsetDateTime utc(Instant instant) {

@@ -238,6 +238,10 @@ public class PaymentProcessor {
     if (!repository.settle(op.operationId(), status, reference, result.declineReason(), now)) {
       return; // already settled by a concurrent path; its reply was written then
     }
+    // Business outcome, separate from infrastructure errors: a decline is a legitimate answer.
+    meters
+        .counter("payments.outcomes", "kind", op.kind().name(), "status", status.name())
+        .increment();
     PaymentOperation settled = withStatus(op, status, reference, result.declineReason());
     if (result.approved()) {
       repository.appendLedger(settled, ledgerType(op.kind()), now);

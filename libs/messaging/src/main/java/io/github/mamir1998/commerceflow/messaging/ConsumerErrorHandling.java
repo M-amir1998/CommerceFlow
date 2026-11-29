@@ -43,7 +43,12 @@ public final class ConsumerErrorHandling {
 
   private ConsumerErrorHandling() {}
 
-  public static DefaultErrorHandler deadLetteringErrorHandler(KafkaOperations<?, ?> kafka) {
+  /**
+   * @param meters counts every dead-lettered record as {@code messaging.dead.lettered{topic}} (the
+   *     source topic: a small, fixed set)
+   */
+  public static DefaultErrorHandler deadLetteringErrorHandler(
+      KafkaOperations<?, ?> kafka, io.micrometer.core.instrument.MeterRegistry meters) {
     DeadLetterPublishingRecoverer recoverer =
         new DeadLetterPublishingRecoverer(
             kafka,
@@ -59,7 +64,13 @@ public final class ConsumerErrorHandling {
     BackOff patient =
         new FixedBackOff(INFRASTRUCTURE_RETRY_INTERVAL.toMillis(), FixedBackOff.UNLIMITED_ATTEMPTS);
 
-    DefaultErrorHandler handler = new DefaultErrorHandler(recoverer, quick);
+    org.springframework.kafka.listener.ConsumerRecordRecoverer counted =
+        (record, ex) -> {
+          recoverer.accept(record, ex);
+          // Only after the DLQ publish succeeded (accept throws otherwise).
+          meters.counter("messaging.dead.lettered", "topic", record.topic()).increment();
+        };
+    DefaultErrorHandler handler = new DefaultErrorHandler(counted, quick);
     handler.addNotRetryableExceptions(PoisonMessageException.class);
     handler.setBackOffFunction((record, ex) -> isInfrastructureOutage(ex) ? patient : null);
     handler.setCommitRecovered(true);

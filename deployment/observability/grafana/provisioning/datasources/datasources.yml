@@ -1,0 +1,16 @@
+# Provisioned data source: local Prometheus inside the Compose network. No external URLs, no API
+# tokens. Traces are viewed in Jaeger's own UI: Grafana 13.3.2's Jaeger data source calls
+# /api/services, which Jaeger 2.23 no longer serves (only the v3 API); checked 2026-11-29.
+apiVersion: 1
+# Removes the Jaeger data source from Grafanas provisioned before this change.
+deleteDatasources:
+  - name: Jaeger
+    orgId: 1
+datasources:
+  - name: Prometheus
+    uid: prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+    editable: false

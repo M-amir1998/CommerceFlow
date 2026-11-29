@@ -4,27 +4,25 @@ Updated at the end of every milestone. Start a new session by reading this file 
 `PROJECT_STATUS.md`, then run `git status`, `git log --oneline -5` and `git fetch` to compare
 with `origin/main`.
 
-## Immediately next: milestone 12 (observability)
+## Immediately next: milestone 13 (failure drills and acceptance)
 
-Milestone 11 is complete (see `docs/development/local-stack.md`).
+Milestone 12 is complete (see `docs/observability/`).
 
-1. Metrics: Prometheus registry and endpoint in every service, with bounded labels only (no order
-   ids, customer ids or raw paths). Add the missing business metrics: oldest outbox message age,
-   saga instances per state and the oldest non-terminal age, order outcomes, reservation
-   expirations, payment declines, reconciliation backlog, and dead-lettered messages.
-2. Tracing: Micrometer Tracing with an OpenTelemetry bridge and an OTLP exporter. HTTP is traced
-   automatically. For Kafka, store a validated W3C `traceparent` in the outbox row (an additive
-   migration), set it as a header on publish, and let the consumer observation continue the
-   trace. Never trust baggage.
-3. Structured JSON logs (`logging.structured.format.console`) with trace and span ids. No
-   secrets, tokens or payloads.
-4. `observe` Compose profile: Prometheus, Grafana (provisioned dashboards: API RED, checkout
-   funnel, saga and backlogs, inventory and payments, JVM and pools), and Jaeger receiving OTLP,
-   all with limited retention and loopback ports.
-5. Alert rules (stuck orders, outbox age, DLQ growth, error rate, consumer backlog) with stated
-   demo thresholds, runbooks and an SLO document.
-6. Capture a real trace for one confirmed and one compensated checkout, plus a dashboard
-   screenshot from a real run.
+1. An acceptance suite (integration-tests, real processes) with one scenario per spec item:
+   duplicate command and result, stale and out-of-order event, Kafka down then back, inventory
+   service killed and restarted, database outage, Redis down, slow payment, declined payment,
+   ambiguous provider timeout, worker crash and restart, saga deadline, insufficient stock,
+   concurrent oversell attempt.
+2. At least one real kill and restart (the process, not a mocked exception), with the durable
+   state checked afterwards through the APIs and test-only database reads.
+3. For each scenario: invariants stated before (no duplicate charge, no oversell, stock
+   conservation), the state measured after recovery, recovery time and duplicate count.
+   Safety and liveness are reported separately.
+4. An audited DLQ redrive tool: a dry run by default, an explicit message selection, an audit
+   record per redriven message, and redrive through the normal consumer path (inbox
+   deduplication still applies).
+5. Trigger at least one alert on the observe stack during a drill (for example `StuckOrders`
+   while payment-service is stopped) and record it.
 
 ## Known follow-ups
 

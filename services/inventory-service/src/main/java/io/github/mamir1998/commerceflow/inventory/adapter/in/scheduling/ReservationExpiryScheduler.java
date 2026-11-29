@@ -1,6 +1,8 @@
 package io.github.mamir1998.commerceflow.inventory.adapter.in.scheduling;
 
 import io.github.mamir1998.commerceflow.inventory.application.InventoryService;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -26,9 +28,11 @@ class ReservationExpiryScheduler {
   private static final Logger log = LoggerFactory.getLogger(ReservationExpiryScheduler.class);
 
   private final InventoryService inventory;
+  private final Counter expiredCounter;
 
-  ReservationExpiryScheduler(InventoryService inventory) {
+  ReservationExpiryScheduler(InventoryService inventory, MeterRegistry meters) {
     this.inventory = inventory;
+    this.expiredCounter = meters.counter("inventory.reservations.expired");
   }
 
   @Scheduled(
@@ -38,6 +42,7 @@ class ReservationExpiryScheduler {
     try {
       int expired = inventory.expireOverdue();
       if (expired > 0) {
+        expiredCounter.increment(expired);
         log.info("Expired {} overdue reservation(s)", expired);
       }
     } catch (RuntimeException e) {

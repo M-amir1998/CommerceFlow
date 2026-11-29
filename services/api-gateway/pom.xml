@@ -31,6 +31,16 @@
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-actuator</artifactId>
     </dependency>
+    <!-- Observability: Prometheus scrape endpoint; traces via OpenTelemetry (OTLP export is
+         opt-in, see docs/observability). -->
+    <dependency>
+      <groupId>io.micrometer</groupId>
+      <artifactId>micrometer-registry-prometheus</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-opentelemetry</artifactId>
+    </dependency>
     <!-- Distributed rate limiting: token buckets in Redis, shared by every gateway replica. -->
     <dependency>
       <groupId>org.springframework.boot</groupId>

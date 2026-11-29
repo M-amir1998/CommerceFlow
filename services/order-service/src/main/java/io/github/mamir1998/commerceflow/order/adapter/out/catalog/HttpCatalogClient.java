@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import io.github.mamir1998.commerceflow.order.application.CatalogPort;
 import io.github.mamir1998.commerceflow.order.domain.Money;
 import io.github.mamir1998.commerceflow.order.domain.Sku;
+import io.micrometer.observation.ObservationRegistry;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.time.Duration;
@@ -32,10 +33,27 @@ public class HttpCatalogClient implements CatalogPort {
   private final RestClient http;
 
   public HttpCatalogClient(URI baseUrl, Duration connectTimeout, Duration readTimeout) {
+    this(baseUrl, connectTimeout, readTimeout, ObservationRegistry.NOOP);
+  }
+
+  /**
+   * @param observations records a client span and the {@code http.client.requests} metric per call,
+   *     and propagates the trace context to the catalog
+   */
+  public HttpCatalogClient(
+      URI baseUrl,
+      Duration connectTimeout,
+      Duration readTimeout,
+      ObservationRegistry observations) {
     HttpClient jdk = HttpClient.newBuilder().connectTimeout(connectTimeout).build();
     JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(jdk);
     factory.setReadTimeout(readTimeout);
-    this.http = RestClient.builder().baseUrl(baseUrl.toString()).requestFactory(factory).build();
+    this.http =
+        RestClient.builder()
+            .baseUrl(baseUrl.toString())
+            .requestFactory(factory)
+            .observationRegistry(observations)
+            .build();
   }
 
   @JsonIgnoreProperties(ignoreUnknown = true)

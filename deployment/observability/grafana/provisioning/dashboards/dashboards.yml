@@ -1,0 +1,11 @@
+# Dashboards are files in the repository (deployment/observability/grafana/dashboards), read-only
+# in the UI. Change them in the generator or the JSON, not in Grafana.
+apiVersion: 1
+providers:
+  - name: commerceflow
+    folder: CommerceFlow
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    options:
+      path: /var/lib/grafana/dashboards

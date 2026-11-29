@@ -16,10 +16,12 @@ public class OutboxWriter {
 
   private final JdbcClient jdbc;
   private final EnvelopeCodec codec;
+  private final TracePropagation tracing;
 
-  public OutboxWriter(JdbcClient jdbc, EnvelopeCodec codec) {
+  public OutboxWriter(JdbcClient jdbc, EnvelopeCodec codec, TracePropagation tracing) {
     this.jdbc = jdbc;
     this.codec = codec;
+    this.tracing = tracing;
   }
 
   public void write(OutboxMessage m) {
@@ -27,9 +29,9 @@ public class OutboxWriter {
             """
             INSERT INTO outbox_message (id, aggregate_type, aggregate_id, aggregate_version,
                 message_type, schema_version, topic, message_key, payload, correlation_id,
-                causation_id, status, attempts, next_attempt_at, created_at)
+                causation_id, trace_parent, status, attempts, next_attempt_at, created_at)
             VALUES (:id, :aggregateType, :aggregateId, :aggregateVersion, :type, :schemaVersion,
-                :topic, :key, CAST(:payload AS jsonb), :correlationId, :causationId, 'PENDING', 0,
+                :topic, :key, CAST(:payload AS jsonb), :correlationId, :causationId, :traceParent, 'PENDING', 0,
                 :createdAt, :createdAt)
             """)
         .param("id", m.id())
@@ -43,6 +45,8 @@ public class OutboxWriter {
         .param("payload", codec.payloadJson(m.payload()))
         .param("correlationId", m.correlationId())
         .param("causationId", m.causationId().orElse(null))
+        // The current trace (an HTTP request or a consumed message), so publishing continues it.
+        .param("traceParent", tracing.currentTraceparent().orElse(null))
         .param("createdAt", OffsetDateTime.ofInstant(m.createdAt(), ZoneOffset.UTC))
         .update();
   }

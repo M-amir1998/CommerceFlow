@@ -1,0 +1,106 @@
+# Observability overlay for the local stack: Prometheus, Grafana and Jaeger, plus trace export
+# from every service. Opt-in, because it adds about 0.5 GiB of memory (measured: Grafana 299 MiB,
+# Jaeger 93 MiB, Prometheus 73 MiB after a demo run).
+#
+#   docker compose -f compose.yaml -f compose.observe.yaml --profile demo up -d --wait
+#   (or scripts/observe.sh / scripts\observe.ps1)
+#
+#   Grafana     http://127.0.0.1:3000   (anonymous read-only viewer; admin password in .env)
+#   Prometheus  http://127.0.0.1:9090
+#   Jaeger      http://127.0.0.1:16686
+#
+# All data is local and short-lived: Prometheus keeps 24 h or 512 MB, Jaeger keeps traces in
+# memory only (lost on restart), and Grafana has no persistent volume (dashboards are provisioned
+# from files).
+
+x-trace-export: &trace-export
+  # Setting the endpoint is what creates the OTLP exporter (see application.yaml).
+  MANAGEMENT_OPENTELEMETRY_TRACING_EXPORT_OTLP_ENDPOINT: http://jaeger:4318/v1/traces
+
+services:
+  product-service:
+    environment: *trace-export
+  inventory-service:
+    environment: *trace-export
+  payment-service:
+    environment: *trace-export
+  order-service:
+    environment: *trace-export
+  notification-worker:
+    environment: *trace-export
+  api-gateway:
+    environment: *trace-export
+
+  jaeger:
+    # Jaeger v2 all-in-one (OpenTelemetry Collector based): OTLP receiver, in-memory storage, UI.
+    # Digest verified 2026-11-29.
+    image: jaegertracing/jaeger:2.23.0@sha256:3823829974ccfc2485d2e48b165579091f32295022ae80ca49704e2f4834116e
+    profiles: ["demo", "core", "observe"]
+    ports:
+      - "127.0.0.1:${JAEGER_UI_HOST_PORT:-16686}:16686"
+    deploy:
+      resources:
+        limits:
+          memory: 384M
+          cpus: "0.5"
+    restart: unless-stopped
+
+  prometheus:
+    # Digest verified 2026-11-29.
+    image: prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06
+    profiles: ["demo", "core", "observe"]
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=24h
+      - --storage.tsdb.retention.size=512MB
+    volumes:
+      - ./deployment/observability/prometheus:/etc/prometheus:ro
+    ports:
+      - "127.0.0.1:${PROMETHEUS_HOST_PORT:-9090}:9090"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:9090/-/ready || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+    deploy:
+      resources:
+        limits:
+          memory: 384M
+          cpus: "0.5"
+    restart: unless-stopped
+
+  grafana:
+    # Digest verified 2026-11-29.
+    image: grafana/grafana:13.3.2@sha256:81556409ba48b2b922e0adb69a2511337d8ba7578f11962eefa6149a2d815101
+    profiles: ["demo", "core", "observe"]
+    depends_on:
+      prometheus:
+        condition: service_healthy
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?run scripts/init-env.sh to add it to .env}
+      # Local, loopback-only viewing without a login; editing needs the admin account.
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/cf-checkout.json
+    volumes:
+      - ./deployment/observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deployment/observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "127.0.0.1:${GRAFANA_HOST_PORT:-3000}:3000"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:3000/api/health || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 18
+      start_period: 20s
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+          cpus: "0.5"
+    restart: unless-stopped

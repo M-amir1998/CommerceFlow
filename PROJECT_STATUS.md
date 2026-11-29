@@ -8,7 +8,7 @@ working, with evidence), **BLOCKED** (cannot run; prerequisite named), **PLANNED
 | Repository | https://github.com/M-amir1998/CommerceFlow |
 | Version | 0.1.0-SNAPSHOT (no release tagged) |
 | Branch | `main` |
-| Current milestone | 12 (observability) next; milestone 11 complete |
+| Current milestone | 13 (failure drills and acceptance) next; milestone 12 complete |
 | Last verified remote SHA | see the Git verification log below |
 | Tested OS | Windows 11 Pro 10.0.26300, Git Bash and Windows PowerShell 5.1 |
 | Hardware | 12 logical CPUs, 15.6 GiB RAM, about 70 GiB free disk |
@@ -31,7 +31,7 @@ working, with evidence), **BLOCKED** (cannot run; prerequisite named), **PLANNED
 | 9 | Notifications, auth, gateway | VALIDATED (local) | Part 1 VALIDATED: notification-worker 10 unit + 8 integration tests; end to end, confirmed, failed and review orders each produce one SENT notification. Part 2 VALIDATED: per-service security ITs, forged-token end-to-end scenario, `KeycloakRealmIT` on the real Keycloak 26.8.2 image. Part 3 VALIDATED: `GatewayIT` (7) and a checkout driven only through the gateway in `CheckoutEndToEndIT` (9/9, 6 processes) |
 | 10 | Redis and resilience | VALIDATED (local) | Product cache-aside: `ProductCacheIT` (5) on real Redis 8.12 and PostgreSQL, including a stale read after a refused eviction. Gateway rate limiting: `RateLimitIT` (5), with two replicas sharing one bucket and fail-closed order writes. Catalog circuit breaker and bulkhead: `ResilientCatalogPortTest` (3). Explicit Tomcat and gateway pool bounds. Measured cache vs database: hit p50 1.3 ms vs 3.0 ms, about 3x throughput (2 runs, `docs/benchmarks/cache-latency.md`). End to end 12/12 with Redis |
 | 11 | Compose and profiles | VALIDATED (local) | Six non-root images from one Dockerfile; `demo` profile: 10 containers healthy in about 2 min, about 2.6 GiB in use; `scripts/demo` places an order through the gateway with real Keycloak tokens to CONFIRMED (stock, ledger, notification checked). The real stack exposed a gateway DNS-cache defect, which is fixed, with a regression test and a recreate drill (recovered 2 s after healthy). `core` profile: configuration only. PowerShell scripts: parse-checked; `demo.ps1` run once (see `docs/development/local-stack.md`) |
-| 12 | Observability | PLANNED | |
+| 12 | Observability | VALIDATED (local) | Prometheus endpoint in every service (gateway on an unpublished management port), bounded-label business metrics, OpenTelemetry traces carried across the outbox and Kafka, ECS JSON logs with trace ids, `compose.observe.yaml` (Prometheus, Grafana with 5 provisioned dashboards, Jaeger), 8 alert rules (`promtool` checked), runbooks and SLO definitions. Real run: one checkout = one trace over 6 services (61 spans for a compensation); screenshots in `docs/observability/evidence.md`. `TracePropagationTest` (3), `ObservabilityIT` (2). Alerts not yet seen firing (milestone 13) |
 | 13 | Failure drills and acceptance | PLANNED | |
 | 14 | Benchmarks | PLANNED | |
 | 15 | Kubernetes and Jenkins hardening | PLANNED | |
@@ -98,10 +98,10 @@ working, with evidence), **BLOCKED** (cannot run; prerequisite named), **PLANNED
 | Integration, Testcontainers PostgreSQL and Kafka (inventory-service) | 51 | 0 | 0 | `./mvnw -Pintegration -pl services/inventory-service verify` |
 | Contract tests (contracts/events) | 86 | 0 | 0 | `./mvnw -pl contracts/events verify` |
 | Real Kafka broker smoke (contracts/events) | 1 | 0 | 0 | `./mvnw -Pintegration -pl contracts/events verify` |
-| Unit (libs/messaging) | 2 | 0 | 0 | `./mvnw -pl libs/messaging test` |
+| Unit (libs/messaging; failure classification, trace propagation with the real OpenTelemetry bridge) | 5 | 0 | 0 | `./mvnw -pl libs/messaging test` |
 | Outbox relay, real PostgreSQL and Kafka (libs/messaging) | 6 | 0 | 0 | `./mvnw -Pintegration -pl contracts/events,libs/messaging verify` |
 | Unit + WireMock + ArchUnit (order-service) | 60 | 0 | 0 | `./mvnw -pl services/order-service verify` |
-| Integration, Testcontainers PostgreSQL and Kafka (order-service) | 33 | 0 | 0 |
+| Integration, Testcontainers PostgreSQL and Kafka (order-service) | 35 | 0 | 0 |
 | Unit + ArchUnit (payment-service) | 12 | 0 | 0 | `./mvnw -pl services/payment-service verify` |
 | Integration, Testcontainers PostgreSQL and Kafka (payment-service) | 17 | 0 | 0 | `./mvnw -Pintegration -pl services/payment-service verify` |
 | Unit (notification-worker) | 10 | 0 | 0 | `./mvnw -pl services/notification-worker test` |
@@ -195,7 +195,8 @@ branches (104/131). Reported but not gated until a baseline exists across busine
 | 9c | `71fe102` feat(gateway): add secured API entrypoint | yes | yes | `71fe102` = `origin/main` |
 | 10a | `1c053cf` feat(catalog): add bounded Redis read cache | yes | yes | `1c053cf` = `origin/main` |
 | 10b | `07e858f` feat(resilience): add bounded caching and rate limiting | yes | yes | `07e858f` = `origin/main` |
-| 11 | see `git log` (subject `feat(deployment): add reproducible resource-bounded local stack`) | pending | pending | pending |
+| 11 | `25ab04c` feat(deployment): add reproducible resource-bounded local stack | yes | yes | `25ab04c` = `origin/main` |
+| 12 | see `git log` (subject `feat(observability): instrument checkout and infrastructure`) | pending | pending | pending |
 
 ## Blockers
 

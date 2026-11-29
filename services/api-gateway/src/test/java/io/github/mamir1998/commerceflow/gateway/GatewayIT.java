@@ -11,7 +11,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.github.tomakehurst.wiremock.http.Fault;
 import com.github.tomakehurst.wiremock.verification.LoggedRequest;
+import java.net.URI;
+import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Date;
 import java.util.List;
@@ -26,6 +29,8 @@ import org.springframework.test.context.TestPropertySource;
 // Edge behaviour without rate limiting; RateLimitIT covers the limiter with a real Redis.
 @TestPropertySource(properties = "commerceflow.gateway.rate-limit.enabled=false")
 class GatewayIT extends GatewayTestBase {
+
+  @org.springframework.boot.test.web.server.LocalManagementPort int managementPort;
 
   @Test
   void publicCatalogIsRoutedWithAGeneratedRequestIdAndNoCookies() throws Exception {
@@ -116,7 +121,18 @@ class GatewayIT extends GatewayTestBase {
             send("POST", "/api/v1/products", "{}", "Authorization", "Bearer " + good).statusCode())
         .isEqualTo(403);
     assertThat(upstreamApiCalls()).isEmpty();
-    assertThat(send("GET", "/actuator/health/readiness", null).statusCode()).isEqualTo(200);
+    assertThat(send("GET", "/readyz", null).statusCode()).isEqualTo(200);
+    // Metrics only on the (unpublished) management port, never on the public one.
+    assertThat(send("GET", "/actuator/prometheus", null).statusCode()).isEqualTo(404);
+    HttpResponse<String> metrics =
+        HTTP.send(
+            HttpRequest.newBuilder(
+                    URI.create("http://127.0.0.1:" + managementPort + "/actuator/prometheus"))
+                .timeout(Duration.ofSeconds(10))
+                .build(),
+            HttpResponse.BodyHandlers.ofString());
+    assertThat(metrics.statusCode()).isEqualTo(200);
+    assertThat(metrics.body()).contains("http_server_requests_seconds").doesNotContain("Bearer");
   }
 
   @Test

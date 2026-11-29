@@ -23,7 +23,14 @@ class EdgeSecurityConfig {
   SecurityWebFilterChain edge(ServerHttpSecurity http) {
     return http.authorizeExchange(
             ex ->
-                ex.pathMatchers("/actuator/health", "/actuator/health/**")
+                // Probes; the actuator itself (metrics included) only exists on the management
+                // port, which is never published, so /actuator/** on the public port is a 404.
+                ex.pathMatchers(
+                        "/readyz",
+                        "/livez",
+                        "/actuator/health",
+                        "/actuator/health/**",
+                        "/actuator/prometheus")
                     .permitAll()
                     .pathMatchers(HttpMethod.GET, "/api/v1/products", "/api/v1/products/**")
                     .permitAll()

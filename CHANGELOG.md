@@ -8,6 +8,18 @@ All notable changes are documented here. The format follows
 
 ### Added
 
+- Observability: a Prometheus endpoint in every service (the gateway's only on an unpublished
+  management port) and business metrics with bounded labels (saga backlog by state and the
+  oldest running saga, payment outcomes and reconciliation backlog, reservation expirations,
+  dead letters). OpenTelemetry tracing: the W3C `traceparent` is stored with each outbox row
+  (an additive migration with a format CHECK) and continued by the relay, so one checkout is
+  one trace across all services. Baggage is disabled. ECS JSON logs in containers, and bounded
+  latency histograms.
+- `compose.observe.yaml` and `scripts/observe`: Prometheus 3.16, Grafana 13.3 (five provisioned
+  dashboards, generated from a script) and Jaeger 2.23, with loopback ports and short retention.
+  Eight alert rules with demo thresholds, runbooks, SLO definitions, and evidence from a real
+  run (traces and screenshots).
+- Demo `compensation` scenario (capture rejected; the saga reverses stock and voids the payment).
 - Full local stack in Compose: one Dockerfile for the six services (Temurin 21 JRE on Alpine,
   pinned digest, Spring Boot layers, uid 10001, container-aware heap), read-only containers with
   all capabilities dropped, memory and CPU limits, health-checked startup ordering (topics before
@@ -130,6 +142,14 @@ All notable changes are documented here. The format follows
 
 ### Fixed
 
+- Trace context did not cross services while tracing export was disabled (Boot only propagates
+  W3C context when export is on). Export now stays on, and only the exporter requires an
+  endpoint.
+- The order service's catalog call was not traced (hand-built `RestClient` without the
+  observation registry).
+- The first gateway rate-limit decision after a start paid for the Redis connection and missed
+  its 200 ms deadline (fail open for reads; it would have refused an order write). The
+  connection is now opened at startup.
 - The gateway resolved hostnames with Reactor Netty's DNS cache, which keeps Docker DNS answers
   for up to 600 s. After Keycloak or a service container was recreated with a new IP, requests
   needing that host failed with 503 until the gateway restarted. The gateway now uses the JVM

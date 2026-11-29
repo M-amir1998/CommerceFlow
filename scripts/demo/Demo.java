@@ -38,9 +38,19 @@ public class Demo {
   private static final HttpClient HTTP =
       HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
   private static final Set<String> TERMINAL = Set.of("CONFIRMED", "FAILED", "NEEDS_REVIEW");
-  private static final String SKU = "DEMO-MUG";
+  /** Default: a normal checkout. {@code compensation}: the simulated capture is rejected. */
+  private static String sku = "DEMO-MUG";
+
+  private static long priceMinor = 1299;
 
   public static void main(String[] args) throws Exception {
+    if (args.length > 0 && args[0].equals("compensation")) {
+      // Amounts ending in 402: authorize succeeds, capture is rejected, the saga compensates.
+      sku = "DEMO-CAPFAIL";
+      priceMinor = 1402;
+    } else if (args.length > 0) {
+      throw new IllegalArgumentException("usage: Demo [compensation]");
+    }
     Map<String, String> env = dotenv(Path.of(".env"));
     String keycloak = "http://127.0.0.1:" + env.getOrDefault("KEYCLOAK_HOST_PORT", "8180");
     String gateway = "http://127.0.0.1:" + env.getOrDefault("GATEWAY_HOST_PORT", "8080");
@@ -55,13 +65,13 @@ public class Demo {
         token(keycloak, "commerceflow-ci-customer", secret(env, "KC_CI_CUSTOMER_SECRET"));
     System.out.println("  operator and customer tokens acquired");
 
-    step("Fixtures: product " + SKU + " and 5 units of stock");
+    step("Fixtures: product " + sku + " and 5 units of stock");
     HttpResponse<String> created =
         send(
             "POST",
             product + "/api/v1/admin/products",
-            "{\"sku\":\"" + SKU + "\",\"name\":\"Demo mug\","
-                + "\"price\":{\"amountMinor\":1299,\"currency\":\"EUR\"}}",
+            "{\"sku\":\"" + sku + "\",\"name\":\"Demo " + sku + "\","
+                + "\"price\":{\"amountMinor\":" + priceMinor + ",\"currency\":\"EUR\"}}",
             operator,
             null);
     System.out.println(
@@ -72,7 +82,7 @@ public class Demo {
     expect(
         send(
             "POST",
-            inventory + "/api/v1/admin/inventory/" + SKU + "/receipts",
+            inventory + "/api/v1/admin/inventory/" + sku + "/receipts",
             "{\"quantity\":5,\"reason\":\"demo fixture\"}",
             operator,
             null),
@@ -91,7 +101,7 @@ public class Demo {
         send(
             "POST",
             gateway + "/api/v1/orders",
-            "{\"items\":[{\"sku\":\"" + SKU + "\",\"quantity\":1}]}",
+            "{\"items\":[{\"sku\":\"" + sku + "\",\"quantity\":1}]}",
             customer,
             key);
     expect(placed, 202);
@@ -125,7 +135,7 @@ public class Demo {
 
     step("Resulting state");
     HttpResponse<String> stock =
-        send("GET", inventory + "/api/v1/admin/inventory/" + SKU, null, operator, null);
+        send("GET", inventory + "/api/v1/admin/inventory/" + sku, null, operator, null);
     expect(stock, 200);
     System.out.println(
         "  stock: onHand "

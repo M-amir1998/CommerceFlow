@@ -1,0 +1,32 @@
+# Prometheus for the local stack (compose.observe.yaml). Scrapes every service inside the Compose
+# network; nothing here is reachable from other machines. Retention is limited on the command line
+# (24 h or 512 MB, whichever comes first).
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files:
+  - /etc/prometheus/alerts.yml
+
+scrape_configs:
+  - job_name: product-service
+    metrics_path: /actuator/prometheus
+    static_configs: [{ targets: ["product-service:8081"] }]
+  - job_name: inventory-service
+    metrics_path: /actuator/prometheus
+    static_configs: [{ targets: ["inventory-service:8083"] }]
+  - job_name: order-service
+    metrics_path: /actuator/prometheus
+    static_configs: [{ targets: ["order-service:8082"] }]
+  - job_name: payment-service
+    metrics_path: /actuator/prometheus
+    static_configs: [{ targets: ["payment-service:8084"] }]
+  - job_name: notification-worker
+    metrics_path: /actuator/prometheus
+    static_configs: [{ targets: ["notification-worker:8085"] }]
+  - job_name: api-gateway
+    # The gateway's actuator listens on its management port only (never published).
+    metrics_path: /actuator/prometheus
+    static_configs: [{ targets: ["api-gateway:9080"] }]
+  - job_name: prometheus
+    static_configs: [{ targets: ["127.0.0.1:9090"] }]

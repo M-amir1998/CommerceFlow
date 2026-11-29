@@ -1,0 +1,71 @@
+# Example alerts. Thresholds are DEMO values for a single-laptop stack with synthetic traffic,
+# chosen so a drill can trigger them within minutes. Production values need real traffic data.
+# Each alert links to its runbook in docs/observability/runbooks.md.
+groups:
+  - name: commerceflow-checkout
+    rules:
+      - alert: StuckOrders
+        # The oldest running saga is older than the longest step budget (2 min) plus margin.
+        expr: max(saga_oldest_active_age_seconds) > 180
+        for: 2m
+        labels: { severity: page }
+        annotations:
+          summary: "An order saga has been running for more than 3 minutes"
+          runbook: "docs/observability/runbooks.md#stuck-orders"
+      - alert: OrdersAwaitingManualReview
+        expr: max(orders_manual_review) > 0
+        for: 5m
+        labels: { severity: ticket }
+        annotations:
+          summary: "Orders are waiting for an operator decision"
+          runbook: "docs/observability/runbooks.md#manual-review"
+      - alert: CheckoutErrorRate
+        # Server errors (5xx) on order placement through the gateway, excluding client errors,
+        # declines and rate limiting (those are 4xx or business outcomes, reported separately).
+        expr: |
+          sum(rate(http_server_requests_seconds_count{job="order-service", uri="/api/v1/orders", method="POST", status=~"5.."}[5m]))
+            / clamp_min(sum(rate(http_server_requests_seconds_count{job="order-service", uri="/api/v1/orders", method="POST"}[5m])), 1e-9)
+            > 0.05
+        for: 5m
+        labels: { severity: page }
+        annotations:
+          summary: "More than 5% of order placements fail with a server error"
+          runbook: "docs/observability/runbooks.md#checkout-errors"
+  - name: commerceflow-messaging
+    rules:
+      - alert: OutboxBacklogAge
+        expr: max by (job) (outbox_oldest_pending_age_seconds) > 60
+        for: 2m
+        labels: { severity: page }
+        annotations:
+          summary: "{{ $labels.job }}: the oldest unpublished outbox message is older than 60 s"
+          runbook: "docs/observability/runbooks.md#outbox-backlog"
+      - alert: OutboxMessagesFailed
+        expr: max by (job) (outbox_failed) > 0
+        for: 1m
+        labels: { severity: page }
+        annotations:
+          summary: "{{ $labels.job }}: outbox messages failed permanently and block their aggregate"
+          runbook: "docs/observability/runbooks.md#outbox-failed"
+      - alert: MessagesDeadLettered
+        expr: sum by (job, topic) (increase(messaging_dead_lettered_total[10m])) > 0
+        labels: { severity: ticket }
+        annotations:
+          summary: "{{ $labels.job }}: messages from {{ $labels.topic }} went to the DLQ"
+          runbook: "docs/observability/runbooks.md#dead-letters"
+      - alert: ConsumerLag
+        expr: max by (job) (kafka_consumer_fetch_manager_records_lag_max) > 1000
+        for: 5m
+        labels: { severity: ticket }
+        annotations:
+          summary: "{{ $labels.job }}: a consumer is more than 1000 records behind"
+          runbook: "docs/observability/runbooks.md#consumer-lag"
+  - name: commerceflow-payments
+    rules:
+      - alert: PaymentReconciliationBacklog
+        expr: max(payments_reconciliation_backlog) > 0
+        for: 5m
+        labels: { severity: ticket }
+        annotations:
+          summary: "Payment operations with an unknown outcome are not resolving"
+          runbook: "docs/observability/runbooks.md#payment-reconciliation"

@@ -21,11 +21,13 @@ final class ServiceProcess implements AutoCloseable {
 
   final String name;
   final int port;
+  private final int probePort;
   private final Process process;
 
-  private ServiceProcess(String name, int port, Process process) {
+  private ServiceProcess(String name, int port, int probePort, Process process) {
     this.name = name;
     this.port = port;
+    this.probePort = probePort;
     this.process = process;
   }
 
@@ -54,7 +56,9 @@ final class ServiceProcess implements AutoCloseable {
     pb.environment().put("SERVER_PORT", Integer.toString(port));
     pb.redirectErrorStream(true);
     pb.redirectOutput(LOGS.resolve(name + ".log").toFile());
-    return new ServiceProcess(name, port, pb.start());
+    // A process with its actuator on a separate management port (the gateway) is probed there.
+    int probePort = Integer.parseInt(env.getOrDefault("MANAGEMENT_PORT", Integer.toString(port)));
+    return new ServiceProcess(name, port, probePort, pb.start());
   }
 
   String base() {
@@ -71,7 +75,8 @@ final class ServiceProcess implements AutoCloseable {
       try {
         HttpResponse<String> r =
             http.send(
-                HttpRequest.newBuilder(URI.create(base() + "/actuator/health/readiness"))
+                HttpRequest.newBuilder(
+                        URI.create("http://127.0.0.1:" + probePort + "/actuator/health/readiness"))
                     .timeout(Duration.ofSeconds(5))
                     .build(),
                 HttpResponse.BodyHandlers.ofString());

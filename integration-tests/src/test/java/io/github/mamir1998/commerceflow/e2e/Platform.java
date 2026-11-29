@@ -144,7 +144,9 @@ final class Platform implements AutoCloseable {
             "CATALOG_BASE_URL",
             "http://127.0.0.1:" + ports.get("product"),
             "ORDERS_BASE_URL",
-            "http://127.0.0.1:" + ports.get("order")));
+            "http://127.0.0.1:" + ports.get("order"),
+            "MANAGEMENT_PORT",
+            Integer.toString(ServiceProcess.freePort())));
     for (ServiceProcess s : services.values()) {
       s.awaitReady();
     }

@@ -26,9 +26,17 @@ public final class ResourceServerSecurity {
   public static final String OPERATIONS_ADMIN = "operations-admin";
   public static final String INTERNAL_SERVICE = "internal-service";
 
-  /** Anonymous endpoints: liveness and readiness probes only, plus the API description. */
+  /**
+   * Anonymous endpoints: liveness and readiness probes, the Prometheus scrape and the API
+   * description. Service ports are internal (cluster network or loopback) and never routed by the
+   * gateway; metrics carry bounded labels only, no order, customer or token data.
+   */
   public static final String[] PUBLIC_INFRASTRUCTURE = {
-    "/actuator/health", "/actuator/health/**", "/v3/api-docs", "/v3/api-docs/**"
+    "/actuator/health",
+    "/actuator/health/**",
+    "/actuator/prometheus",
+    "/v3/api-docs",
+    "/v3/api-docs/**"
   };
 
   private ResourceServerSecurity() {}

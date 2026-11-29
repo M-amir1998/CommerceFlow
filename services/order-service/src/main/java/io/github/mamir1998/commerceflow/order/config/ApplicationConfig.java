@@ -79,7 +79,10 @@ class ApplicationConfig {
    * {@code name=catalog}; breaker transitions are also logged.
    */
   @Bean
-  CatalogPort catalogPort(CatalogClientProperties props, MeterRegistry meters) {
+  CatalogPort catalogPort(
+      CatalogClientProperties props,
+      MeterRegistry meters,
+      io.micrometer.observation.ObservationRegistry observations) {
     CircuitBreakerRegistry breakers =
         CircuitBreakerRegistry.of(
             CircuitBreakerConfig.custom()
@@ -103,7 +106,8 @@ class ApplicationConfig {
         .getEventPublisher()
         .onStateTransition(e -> log.warn("Catalog circuit breaker: {}", e.getStateTransition()));
     return new ResilientCatalogPort(
-        new HttpCatalogClient(props.baseUrl(), props.connectTimeout(), props.readTimeout()),
+        new HttpCatalogClient(
+            props.baseUrl(), props.connectTimeout(), props.readTimeout(), observations),
         breaker,
         bulkheads.bulkhead("catalog"));
   }

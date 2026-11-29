@@ -11,7 +11,7 @@
 | (none) | postgres, kafka, keycloak, redis | Infrastructure for running services from the IDE or for tests |
 | `core` | infrastructure, topic creation, product, inventory, payment and order services | Backend without the edge |
 | `demo` | `core`, plus notification-worker and api-gateway | The full authenticated workflow |
-| `observe` | planned for milestone 12 | Prometheus, Grafana, OpenTelemetry |
+| observe (overlay `compose.observe.yaml`, `scripts/observe.sh`) | `demo` plus Prometheus, Grafana and Jaeger, and trace export from every service | Metrics, dashboards, traces ([docs/observability](../observability/README.md)) |
 
 Every profile uses real Keycloak tokens. No profile disables authentication.
 

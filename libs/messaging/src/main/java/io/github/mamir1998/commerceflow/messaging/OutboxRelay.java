@@ -70,6 +70,7 @@ public class OutboxRelay {
   private final Clock clock;
   private final String producerName;
   private final RelayFaultHook faultHook;
+  private final TracePropagation tracing;
   private final Counter published;
   private final Counter failedAttempts;
 
@@ -82,6 +83,7 @@ public class OutboxRelay {
       Clock clock,
       String producerName,
       RelayFaultHook faultHook,
+      TracePropagation tracing,
       MeterRegistry meters) {
     this.store = store;
     this.kafka = kafka;
@@ -91,6 +93,7 @@ public class OutboxRelay {
     this.clock = clock;
     this.producerName = producerName;
     this.faultHook = faultHook;
+    this.tracing = tracing;
     this.published = meters.counter("outbox.published");
     this.failedAttempts = meters.counter("outbox.publish.failures");
   }
@@ -157,7 +160,9 @@ public class OutboxRelay {
       if (m.causationId() != null) {
         header(record, Headers.CAUSATION_ID, m.causationId().toString());
       }
-      return kafka.send(record);
+      // Inside the writer's trace; the producer observation adds the traceparent header.
+      return tracing.inParent(
+          m.traceParent(), "outbox publish " + m.type(), () -> kafka.send(record));
     } catch (RuntimeException e) {
       // Local failure (e.g. envelope too large, producer closed); surfaced through the future.
       return CompletableFuture.failedFuture(e);
