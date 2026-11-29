@@ -13,6 +13,60 @@
     "description" : "Same origin as this document"
   } ],
   "paths" : {
+    "/api/v1/admin/orders/{orderId}/saga" : {
+      "get" : {
+        "operationId" : "inspect",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "orderId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SagaView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "saga-admin-controller" ]
+      }
+    },
+    "/api/v1/admin/orders/{orderId}/saga/retry" : {
+      "post" : {
+        "operationId" : "retry",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "orderId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RetryResult"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "saga-admin-controller" ]
+      }
+    },
     "/api/v1/orders" : {
       "get" : {
         "operationId" : "history",
@@ -111,6 +165,24 @@
   },
   "components" : {
     "schemas" : {
+      "AuditEntry" : {
+        "type" : "object",
+        "properties" : {
+          "action" : {
+            "type" : "string"
+          },
+          "actor" : {
+            "type" : "string"
+          },
+          "at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "detail" : {
+            "type" : "string"
+          }
+        }
+      },
       "ItemDto" : {
         "type" : "object",
         "properties" : {
@@ -214,6 +286,73 @@
           }
         },
         "required" : [ "items" ]
+      },
+      "RetryResult" : {
+        "type" : "object",
+        "properties" : {
+          "detail" : {
+            "type" : "string"
+          },
+          "resent" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "SagaView" : {
+        "type" : "object",
+        "properties" : {
+          "audit" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/AuditEntry"
+            }
+          },
+          "authorizationOperationId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "captureOperationId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "failureReason" : {
+            "type" : "string"
+          },
+          "orderId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "pendingCompensations" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "reviewNote" : {
+            "type" : "string"
+          },
+          "state" : {
+            "type" : "string"
+          },
+          "stepAttempts" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "stepDeadlineAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "voidOperationId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "waitingFor" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        }
       }
     }
   }

@@ -398,4 +398,35 @@ class PaymentProcessorIT extends PostgresIntegrationTest {
             clock.instant());
     assertThatThrownBy(() -> processor.handle(wrong)).isInstanceOf(PoisonMessageException.class);
   }
+
+  /** Simulator marker 402: the capture is rejected by the provider after a good authorization. */
+  @Test
+  void captureRejectionIsADefiniteFailureWithNoMoneyTaken() {
+    UUID auth = authorize(1402);
+    UUID capture = UUID.randomUUID();
+    processor.handle(command(new CapturePayment(orderId, capture, auth, 1402, "EUR")));
+
+    assertThat(status(capture)).isEqualTo("FAILED");
+    assertThat(lastReason()).isEqualTo("CAPTURE_REJECTED");
+    assertThat(ledger()).containsExactly("AUTHORIZED:1402");
+    // The authorization can still be voided (the saga's compensation).
+    processor.handle(command(new VoidPayment(orderId, UUID.randomUUID(), auth)));
+    assertThat(ledger()).containsExactly("AUTHORIZED:1402", "VOIDED:1402");
+  }
+
+  /** Simulator marker 505: the outcome can never be confirmed; escalated once, never failed. */
+  @Test
+  void anUnconfirmableAuthorizationIsEscalatedExactlyOnce() {
+    UUID auth = authorize(2505);
+    assertThat(status(auth)).isEqualTo("UNKNOWN");
+
+    for (int i = 0; i < 6; i++) {
+      clock.advance(Duration.ofMinutes(1));
+      processor.reconcileDue();
+    }
+
+    assertThat(status(auth)).isEqualTo("UNKNOWN");
+    assertThat(replies()).containsExactly("PaymentOutcomeUnknown");
+    assertThat(providerEffects(auth)).isZero();
+  }
 }

@@ -5,10 +5,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import io.github.mamir1998.commerceflow.contracts.events.EnvelopeCodec;
 import io.github.mamir1998.commerceflow.contracts.events.EventEnvelope;
 import io.github.mamir1998.commerceflow.contracts.events.InventoryMessages.InventoryCommitted;
+import io.github.mamir1998.commerceflow.contracts.events.InventoryMessages.InventoryReleased;
 import io.github.mamir1998.commerceflow.contracts.events.InventoryMessages.InventoryReservationRejected;
 import io.github.mamir1998.commerceflow.contracts.events.InventoryMessages.InventoryReserved;
+import io.github.mamir1998.commerceflow.contracts.events.InventoryMessages.InventoryReversed;
 import io.github.mamir1998.commerceflow.contracts.events.PaymentMessages.PaymentAuthorized;
 import io.github.mamir1998.commerceflow.contracts.events.PaymentMessages.PaymentCaptured;
+import io.github.mamir1998.commerceflow.contracts.events.PaymentMessages.PaymentDeclined;
+import io.github.mamir1998.commerceflow.contracts.events.PaymentMessages.PaymentOperationFailed;
+import io.github.mamir1998.commerceflow.contracts.events.PaymentMessages.PaymentOutcomeUnknown;
+import io.github.mamir1998.commerceflow.contracts.events.PaymentMessages.PaymentVoided;
 import io.github.mamir1998.commerceflow.order.application.OrderService;
 import io.github.mamir1998.commerceflow.order.application.Requester;
 import io.github.mamir1998.commerceflow.order.domain.IdempotencyKey;
@@ -180,5 +186,131 @@ class SagaCoordinatorIT extends PostgresIntegrationTest {
             .single();
     assertThat(row.get(0)).isEqualTo(reserved.eventId().toString());
     assertThat(Long.parseLong(row.get(1))).isGreaterThan(1);
+  }
+
+  // ---- compensation, deadlines, operator retry (part 2) --------------------------------------
+
+  private void reachCapturing() {
+    saga.onFact(fact(new InventoryReserved(orderId, UUID.randomUUID())));
+    saga.onFact(fact(new PaymentAuthorized(orderId, column("authorization_operation_id"), "a")));
+    saga.onFact(fact(new InventoryCommitted(orderId)));
+  }
+
+  private void makeOverdue() {
+    jdbc.sql(
+            "UPDATE customer_order SET step_deadline_at = now() - interval '1 second' WHERE id = :id")
+        .param("id", orderId)
+        .update();
+  }
+
+  @Test
+  void declinedPaymentReleasesStockAndOnlyThenFails() {
+    saga.onFact(fact(new InventoryReserved(orderId, UUID.randomUUID())));
+    saga.onFact(
+        fact(
+            new PaymentDeclined(
+                orderId, column("authorization_operation_id"), "INSUFFICIENT_FUNDS")));
+    assertThat(state()).isEqualTo("COMPENSATING");
+
+    saga.onFact(fact(new InventoryReleased(orderId)));
+
+    assertThat(state()).isEqualTo("FAILED");
+    assertThat(outbox())
+        .containsExactly(
+            "OrderPlaced",
+            "ReserveInventory",
+            "AuthorizePayment",
+            "ReleaseInventory",
+            "OrderFailed");
+  }
+
+  @Test
+  void captureFailureReversesStockAndVoidsTheAuthorization() {
+    reachCapturing();
+    UUID capture = column("capture_operation_id");
+    saga.onFact(fact(new PaymentOperationFailed(orderId, capture, "CAPTURE", "CAPTURE_REJECTED")));
+    UUID voidOp = column("void_operation_id");
+
+    saga.onFact(fact(new InventoryReversed(orderId)));
+    assertThat(state()).isEqualTo("COMPENSATING");
+    saga.onFact(fact(new PaymentVoided(orderId, voidOp)));
+
+    assertThat(state()).isEqualTo("FAILED");
+    assertThat(outbox()).endsWith("ReverseInventory", "VoidPayment", "OrderFailed");
+  }
+
+  @Test
+  void unknownPaymentOutcomeSendsTheOrderToManualReview() {
+    saga.onFact(fact(new InventoryReserved(orderId, UUID.randomUUID())));
+    saga.onFact(
+        fact(
+            new PaymentOutcomeUnknown(orderId, column("authorization_operation_id"), "AUTHORIZE")));
+
+    assertThat(state()).isEqualTo("MANUAL_REVIEW");
+    assertThat(outbox()).endsWith("OrderNeedsReview");
+  }
+
+  @Test
+  void overdueStepsAreResentWithTheSameOperationId() {
+    saga.onFact(fact(new InventoryReserved(orderId, UUID.randomUUID())));
+    UUID auth = column("authorization_operation_id");
+    makeOverdue();
+
+    assertThat(saga.processDeadlines()).isEqualTo(1);
+    assertThat(saga.processDeadlines()).as("new deadline is in the future").isZero();
+
+    List<String> authorizeOps =
+        jdbc.sql(
+                "SELECT payload->>'operationId' FROM outbox_message WHERE aggregate_id = :id AND message_type = 'AuthorizePayment'")
+            .param("id", orderId)
+            .query(String.class)
+            .list();
+    assertThat(authorizeOps).hasSize(2).containsOnly(auth.toString());
+    assertThat(state()).isEqualTo("AUTHORIZING");
+  }
+
+  @Test
+  void anUnansweredReservationIsReleasedWhenItsBudgetIsExhausted() {
+    jdbc.sql("UPDATE customer_order SET step_attempts = 5 WHERE id = :id")
+        .param("id", orderId)
+        .update();
+    makeOverdue();
+
+    saga.processDeadlines();
+
+    assertThat(state()).isEqualTo("COMPENSATING");
+    assertThat(outbox()).endsWith("ReleaseInventory");
+  }
+
+  @Test
+  void operatorRetryResendsPendingCommandsAndIsAudited() {
+    saga.onFact(fact(new InventoryReserved(orderId, UUID.randomUUID())));
+
+    var result = saga.retry(orderId, "ops-anna");
+
+    assertThat(result.resent()).isTrue();
+    assertThat(outbox())
+        .containsExactly("OrderPlaced", "ReserveInventory", "AuthorizePayment", "AuthorizePayment");
+    List<String> audit =
+        jdbc.sql("SELECT actor || ':' || action FROM saga_audit WHERE order_id = :id ORDER BY id")
+            .param("id", orderId)
+            .query(String.class)
+            .list();
+    assertThat(audit).containsExactly("ops-anna:RETRY");
+  }
+
+  @Test
+  void operatorRetryIsRefusedAndAuditedForFinishedSagas() {
+    saga.onFact(fact(new InventoryReservationRejected(orderId, "INSUFFICIENT_STOCK")));
+
+    var result = saga.retry(orderId, "ops-anna");
+
+    assertThat(result.resent()).isFalse();
+    assertThat(
+            jdbc.sql("SELECT action FROM saga_audit WHERE order_id = :id")
+                .param("id", orderId)
+                .query(String.class)
+                .single())
+        .isEqualTo("RETRY_REFUSED");
   }
 }

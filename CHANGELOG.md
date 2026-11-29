@@ -8,6 +8,12 @@ All notable changes are documented here. The format follows
 
 ### Added
 
+- Checkout saga (part 2): compensation (release after a decline, void after a rejected stock
+  commit, reverse plus void after a failed capture), FAILED only once all compensations are
+  confirmed, MANUAL_REVIEW for unknown payment outcomes, failed compensations or exhausted
+  budgets, persisted step deadlines with re-sends using the same operation ids, and an
+  operator API (inspect, audited retry). Simulator markers 402 (capture rejected) and 505
+  (unconfirmable authorization).
 - Checkout saga (part 1, ADR 0008): saga state on the order row (V3), an atomic start on
   placement (RESERVING with `ReserveInventory`), a pure decision function with state-table and
   operation-id guards, a coordinator that locks the order and writes the next commands to the

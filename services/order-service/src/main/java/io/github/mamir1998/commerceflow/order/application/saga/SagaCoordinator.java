@@ -125,6 +125,99 @@ public class SagaCoordinator {
     return true;
   }
 
+  /**
+   * Handles overdue saga steps (backstop for lost messages), one order per transaction, at most
+   * {@code deadline-batch} per call. Safe on several instances: the order row lock serializes them
+   * and the deadline is re-checked under the lock.
+   *
+   * @return number of sagas acted on
+   */
+  public int processDeadlines() {
+    Instant now = now();
+    int acted = 0;
+    for (UUID orderId : tx.execute(s -> sagas.overdue(now, properties.deadlineBatch()))) {
+      Boolean done =
+          tx.execute(
+              s ->
+                  sagas
+                      .lock(orderId)
+                      .filter(r -> RUNNING.contains(r.saga().state()))
+                      .filter(r -> r.stepDeadlineAt().map(d -> !d.isAfter(now)).orElse(false))
+                      .map(
+                          r -> {
+                            Decision d = CheckoutSaga.onDeadline(r.saga(), budgetFor(r.saga()));
+                            if (!d.applied()) {
+                              return false;
+                            }
+                            meters
+                                .counter("saga.deadlines", "state", r.saga().state().name())
+                                .increment();
+                            apply(r, d, Optional.empty(), now);
+                            return true;
+                          })
+                      .orElse(false));
+      if (Boolean.TRUE.equals(done)) {
+        acted++;
+      }
+    }
+    return acted;
+  }
+
+  /** Outcome of an operator retry. */
+  public record RetryResult(boolean resent, String detail) {}
+
+  /**
+   * Operator action: re-sends the commands of the step the saga is waiting for, with the same
+   * operation ids (so receivers treat them as duplicates of the original requests). It never edits
+   * state arbitrarily. Every request is audited, including refused ones.
+   */
+  public RetryResult retry(UUID orderId, String actor) {
+    return tx.execute(
+        s -> {
+          Instant now = now();
+          Optional<SagaRecord> record = sagas.lock(orderId);
+          if (record.isEmpty()) {
+            return new RetryResult(false, "unknown order");
+          }
+          SagaRecord r = record.get();
+          var steps = CheckoutSaga.currentSteps(r.saga());
+          if (steps.isEmpty()) {
+            sagas.audit(
+                orderId,
+                actor,
+                "RETRY_REFUSED",
+                "not waiting (state " + r.saga().state() + ")",
+                now);
+            return new RetryResult(
+                false, "saga is not waiting for a step in state " + r.saga().state());
+          }
+          messages
+              .build(
+                  steps,
+                  r.order(),
+                  r.saga(),
+                  r.reservationExpiresAt(),
+                  r.order().version(),
+                  Optional.empty(),
+                  now)
+              .forEach(outbox::write);
+          sagas.audit(orderId, actor, "RETRY", "re-sent " + steps, now);
+          log.info("Operator {} re-sent {} for order {}", actor, steps, orderId);
+          return new RetryResult(true, "re-sent " + steps);
+        });
+  }
+
+  private int budgetFor(SagaState s) {
+    SagaProperties.Budget b = properties.budget();
+    return switch (s.state()) {
+      case RESERVING -> b.reserving();
+      case AUTHORIZING -> b.authorizing();
+      case COMMITTING_STOCK -> b.committing();
+      case CAPTURING -> b.capturing();
+      default -> b.compensating();
+    };
+  }
+
   /** Persists a decision and emits its steps. Caller holds the order row lock (same tx). */
   void apply(SagaRecord record, Decision decision, Optional<UUID> causationId, Instant now) {
     SagaState next = decision.next().orElseThrow();

@@ -27,7 +27,7 @@ import org.springframework.security.web.SecurityFilterChain;
  *       are fetched lazily, so the service starts even if the identity provider is down.
  *   <li>The customer is the token's {@code sub}. No header or body field can name another customer.
  *   <li>Roles come from Keycloak's {@code realm_access.roles} claim: {@code customer} may place and
- *       read own orders; {@code operations-admin} may read any order.
+ *       read own orders; {@code operations-admin} may read any order and use the saga admin API.
  *   <li>Stateless bearer-token API without cookies, so there is no session and CSRF protection is
  *       not applicable (it protects cookie-authenticated browsers).
  *   <li>Only health probes are anonymous; everything not listed is denied.
@@ -53,6 +53,8 @@ class SecurityConfig {
                     .hasRole(CUSTOMER)
                     .requestMatchers(HttpMethod.GET, "/api/v1/orders/*")
                     .hasAnyRole(CUSTOMER, OPERATIONS_ADMIN)
+                    .requestMatchers("/api/v1/admin/**")
+                    .hasRole(OPERATIONS_ADMIN)
                     .anyRequest()
                     .denyAll())
         .oauth2ResourceServer(

@@ -28,7 +28,10 @@ import org.springframework.transaction.support.TransactionTemplate;
  *   <tr><th>{@code amountMinor % 1000}</th><th>Behaviour</th></tr>
  *   <tr><td>401</td><td>AUTHORIZE is declined ({@code INSUFFICIENT_FUNDS})</td></tr>
  *   <tr><td>503</td><td>unavailable for the first two attempts per operation, then normal</td></tr>
+ *   <tr><td>402</td><td>CAPTURE is rejected ({@code CAPTURE_REJECTED}); authorize succeeds</td></tr>
  *   <tr><td>504</td><td>the effect <em>is applied</em>, then the call times out (response lost)</td></tr>
+ *   <tr><td>505</td><td>AUTHORIZE times out with no effect and the operation stays unreachable for
+ *       lookups: the outcome can never be confirmed (drives manual review)</td></tr>
  *   <tr><td>anything else</td><td>approved</td></tr>
  * </table>
  *
@@ -75,7 +78,16 @@ public class SimulatedPaymentProvider implements PaymentProvider {
     if (marker == 503 && attempt(request.operationId()) <= 2) {
       throw new ProviderUnavailableException("simulated transient failure");
     }
-    boolean decline = request.kind() == OperationKind.AUTHORIZE && marker == 401;
+    if (marker == 505 && request.kind() == OperationKind.AUTHORIZE) {
+      // The provider becomes unreachable for this operation: no effect, no answer, and lookups
+      // keep failing, so the outcome can never be confirmed automatically.
+      markUnreachable(request.operationId());
+      throw new ProviderTimeoutException(
+          "simulated timeout; provider unreachable for this operation");
+    }
+    boolean decline =
+        (request.kind() == OperationKind.AUTHORIZE && marker == 401)
+            || (request.kind() == OperationKind.CAPTURE && marker == 402);
     String reference =
         "sim-"
             + request.kind().name().toLowerCase()
@@ -97,7 +109,13 @@ public class SimulatedPaymentProvider implements PaymentProvider {
                 .param("currency", request.currency())
                 .param("outcome", decline ? "DECLINED" : "APPROVED")
                 .param("reference", reference)
-                .param("reason", decline ? "INSUFFICIENT_FUNDS" : null)
+                .param(
+                    "reason",
+                    decline
+                        ? (request.kind() == OperationKind.CAPTURE
+                            ? "CAPTURE_REJECTED"
+                            : "INSUFFICIENT_FUNDS")
+                        : null)
                 .param("now", OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC))
                 .update());
     if (marker == 504) {
@@ -109,10 +127,34 @@ public class SimulatedPaymentProvider implements PaymentProvider {
   @Override
   public Optional<ProviderResult> lookup(UUID operationId) {
     pause();
-    if (outage.get()) {
+    if (outage.get() || isUnreachable(operationId)) {
       throw new ProviderUnavailableException("simulated provider outage");
     }
     return lookupInternal(operationId);
+  }
+
+  private static final int UNREACHABLE = 1_000_000;
+
+  private void markUnreachable(UUID operationId) {
+    tx.executeWithoutResult(
+        s ->
+            jdbc.sql(
+                    """
+                    INSERT INTO sim_provider_attempt (operation_id, attempts) VALUES (:id, :n)
+                    ON CONFLICT (operation_id) DO UPDATE SET attempts = :n
+                    """)
+                .param("id", operationId)
+                .param("n", UNREACHABLE)
+                .update());
+  }
+
+  private boolean isUnreachable(UUID operationId) {
+    return jdbc.sql("SELECT attempts FROM sim_provider_attempt WHERE operation_id = :id")
+        .param("id", operationId)
+        .query(Integer.class)
+        .optional()
+        .map(n -> n >= UNREACHABLE)
+        .orElse(false);
   }
 
   private Optional<ProviderResult> lookupInternal(UUID operationId) {

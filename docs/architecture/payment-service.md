@@ -52,8 +52,10 @@ atomic with our commit.
 | Value | Behaviour |
 |---|---|
 | 401 | AUTHORIZE declined (`INSUFFICIENT_FUNDS`) |
+| 402 | CAPTURE rejected (`CAPTURE_REJECTED`); authorize succeeds (drives the reverse+void compensation) |
 | 503 | unavailable for the first two attempts per operation, then normal |
 | 504 | effect applied, then timeout: the "money moved but we don't know" case |
+| 505 | AUTHORIZE times out with no effect, and lookups for it keep failing: the outcome can never be confirmed (drives manual review) |
 | other | approved |
 
 `SimulatedPaymentProvider.simulateOutage(true)` makes every call fail as unavailable (tests,

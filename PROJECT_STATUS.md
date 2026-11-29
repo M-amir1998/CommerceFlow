@@ -8,7 +8,7 @@ working, with evidence), **BLOCKED** (cannot run; prerequisite named), **PLANNED
 | Repository | https://github.com/M-amir1998/CommerceFlow |
 | Version | 0.1.0-SNAPSHOT (no release tagged) |
 | Branch | `main` |
-| Current milestone | 8 (checkout saga): part 1 done (orchestration, forward path); part 2 (compensation, deadlines, operator retry) next |
+| Current milestone | 8 (checkout saga): parts 1-2 done (orchestration, compensation, deadlines, operator API); part 3 (cross-service run) next |
 | Last verified remote SHA | see the Git verification log below |
 | Tested OS | Windows 11 Pro 10.0.26300, Git Bash and Windows PowerShell 5.1 |
 | Hardware | 12 logical CPUs, 15.6 GiB RAM, about 70 GiB free disk |
@@ -27,7 +27,7 @@ working, with evidence), **BLOCKED** (cannot run; prerequisite named), **PLANNED
 | 5 | Event contracts and Kafka | VALIDATED (local) | contracts/events: 86 unit + 1 real-broker IT, 0 failures; compose Kafka (KRaft) healthy with 10 topics; host listener checked with AdminClient |
 | 6 | Outbox and inbox | VALIDATED (local) | `OutboxRelayIT` (6), `OrderPublishingIT` (1), `InventoryCommandHandlerIT` (7), `InventoryMessagingIT` (4, real broker), `FailureClassificationTest` (2) |
 | 7 | Simulated payment | VALIDATED (local) | payment-service: 12 unit + 15 integration tests (`PaymentProcessorIT` 14 against real PostgreSQL, `PaymentMessagingIT` 1 on a real broker), 0 failures; SpotBugs 0 |
-| 8 | Saga orchestration | IN PROGRESS | Part 1 VALIDATED (local): `CheckoutSagaTest` (7), `SagaCoordinatorIT` (6, real PostgreSQL). Part 2 PLANNED |
+| 8 | Saga orchestration | IN PROGRESS | Parts 1-2 VALIDATED in-service: `CheckoutSagaTest` (7), `CheckoutSagaCompensationTest` (9), `SagaCoordinatorIT` (13), `SagaAdminApiIT` (2). Cross-service run on a real broker PLANNED (part 3) |
 | 9 | Notifications, auth, gateway | PLANNED | |
 | 10 | Redis and resilience | PLANNED | |
 | 11 | Compose and profiles | PLANNED | |
@@ -70,7 +70,7 @@ working, with evidence), **BLOCKED** (cannot run; prerequisite named), **PLANNED
 | Database-outage behaviour on consumers (retry indefinitely, never DLQ) | IMPLEMENTED; classification unit-tested; live outage drill PLANNED (milestone 13) | `FailureClassificationTest` |
 | DLQ redrive tooling | PLANNED (milestone 13); manual procedure documented in messaging.md | |
 | Simulated payment: three-phase processing, provider idempotency by operation id, append-only ledger, money guards, reconciliation of crashes and ambiguous timeouts, one-time escalation | VALIDATED | `PaymentProcessorIT` (14), `PaymentRulesTest` (5), `PaymentMessagingIT` (1) |
-| Checkout saga, forward path: atomic start on placement, guarded transitions, operation ids, dedup and stale-fact handling | VALIDATED (in-service) | `SagaCoordinatorIT`, `CheckoutSagaTest`; cross-service run on a real broker PLANNED (part 2) |
+| Checkout saga: atomic start, guarded transitions, compensation (release; void; reverse+void), MANUAL_REVIEW for unknown outcomes or failed compensation, persisted deadlines, audited operator retry | VALIDATED (in-service) | `SagaCoordinatorIT` (13), saga unit tests (16), `SagaAdminApiIT` (2); cross-service run PLANNED (part 3) |
 | Notification service; Redis; Keycloak | PLANNED | |
 | Integration tests (Testcontainers) | VALIDATED | Docker Desktop started 2026-11-28; 14 ITs pass |
 | Jenkins pipeline | IMPLEMENTED, not executed | No Jenkins controller available. Local equivalents ran (see below). |
@@ -90,10 +90,10 @@ working, with evidence), **BLOCKED** (cannot run; prerequisite named), **PLANNED
 | Real Kafka broker smoke (contracts/events) | 1 | 0 | 0 | `./mvnw -Pintegration -pl contracts/events verify` |
 | Unit (libs/messaging) | 2 | 0 | 0 | `./mvnw -pl libs/messaging test` |
 | Outbox relay, real PostgreSQL and Kafka (libs/messaging) | 6 | 0 | 0 | `./mvnw -Pintegration -pl contracts/events,libs/messaging verify` |
-| Unit + WireMock + ArchUnit (order-service) | 48 | 0 | 0 | `./mvnw -pl services/order-service verify` |
-| Integration, Testcontainers PostgreSQL and Kafka (order-service) | 24 | 0 | 0 |
+| Unit + WireMock + ArchUnit (order-service) | 57 | 0 | 0 | `./mvnw -pl services/order-service verify` |
+| Integration, Testcontainers PostgreSQL and Kafka (order-service) | 33 | 0 | 0 |
 | Unit + ArchUnit (payment-service) | 12 | 0 | 0 | `./mvnw -pl services/payment-service verify` |
-| Integration, Testcontainers PostgreSQL and Kafka (payment-service) | 15 | 0 | 0 | `./mvnw -Pintegration -pl services/payment-service verify` | `./mvnw -Pintegration -pl services/order-service verify` |
+| Integration, Testcontainers PostgreSQL and Kafka (payment-service) | 17 | 0 | 0 | `./mvnw -Pintegration -pl services/payment-service verify` | `./mvnw -Pintegration -pl services/order-service verify` |
 
 Coverage (product-service, unit + integration, JaCoCo): 96.0% of lines (453/472) and 79.4% of
 branches (104/131). Reported but not gated until a baseline exists across business modules.
@@ -117,6 +117,7 @@ branches (104/131). Reported but not gated until a baseline exists across busine
 | Capture <= authorization, refunds <= capture, no capture after void | VALIDATED (`PaymentRulesTest`, `moneyGuards...`) |
 | A crash after the provider charged never leads to a second charge | VALIDATED (`crashAfterTheProviderChargedIsReconciledToExactlyOneCapture`) |
 | A timed-out operation is UNKNOWN, never treated as failed; resolved by lookup with the same operation id | VALIDATED (`ambiguousTimeout...`, `prolongedProviderOutage...`) |
+| FAILED only after every compensation is confirmed; unresolved compensation is never shown as resolved | VALIDATED in-service (`CheckoutSagaCompensationTest`, `SagaCoordinatorIT`) |
 | Stock, reservation, idempotency, saga, payment invariants | PLANNED |
 
 ## Decisions made without explicit guidance
@@ -168,7 +169,8 @@ branches (104/131). Reported but not gated until a baseline exists across busine
 | 6a | `0487bad` feat(messaging): add transactional outbox relay | yes | yes | `0487bad` = `origin/main` |
 | 6b | `84f1070` feat(messaging): add idempotent consumer processing | yes | yes | `84f1070` = `origin/main` |
 | 7 | `836c736` feat(payments): add idempotent simulated payment lifecycle | yes | yes | `836c736` = `origin/main` |
-| 8a | see `git log` (subject `feat(checkout): orchestrate durable order saga`) | pending | pending | pending |
+| 8a | `357652b` feat(checkout): orchestrate durable order saga | yes | yes | `357652b` = `origin/main` |
+| 8b | see `git log` (subject `feat(checkout): add compensation and reconciliation`) | pending | pending | pending |
 
 ## Blockers
 
