@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/M-amir1998/CommerceFlow/contracts/events/v1/envelope.schema.json",
+  "title": "CommerceFlow message envelope v1",
+  "description": "Wraps every command and event. Unknown properties are allowed (additive evolution).",
+  "type": "object",
+  "required": [
+    "eventId",
+    "eventType",
+    "schemaVersion",
+    "occurredAt",
+    "producer",
+    "aggregateType",
+    "aggregateId",
+    "aggregateVersion",
+    "correlationId",
+    "payload"
+  ],
+  "additionalProperties": true,
+  "properties": {
+    "eventId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "eventType": {
+      "type": "string",
+      "enum": [
+        "AuthorizePayment",
+        "CapturePayment",
+        "CommitInventory",
+        "InventoryCommandRejected",
+        "InventoryCommitted",
+        "InventoryReleased",
+        "InventoryReservationRejected",
+        "InventoryReserved",
+        "InventoryReversed",
+        "OrderConfirmed",
+        "OrderFailed",
+        "OrderNeedsReview",
+        "OrderPlaced",
+        "PaymentAuthorized",
+        "PaymentCaptured",
+        "PaymentDeclined",
+        "PaymentOperationFailed",
+        "PaymentOutcomeUnknown",
+        "PaymentRefunded",
+        "PaymentVoided",
+        "RefundPayment",
+        "ReleaseInventory",
+        "ReserveInventory",
+        "ReverseInventory",
+        "VoidPayment"
+      ]
+    },
+    "schemaVersion": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "occurredAt": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z$"
+    },
+    "producer": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{1,40}$"
+    },
+    "aggregateType": {
+      "type": "string",
+      "pattern": "^[A-Z][A-Za-z]{1,40}$"
+    },
+    "aggregateId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "aggregateVersion": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "correlationId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "causationId": {
+      "oneOf": [
+        {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "payload": {
+      "type": "object"
+    }
+  }
+}

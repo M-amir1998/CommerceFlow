@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/M-amir1998/CommerceFlow/contracts/events/v1/OrderFailed.schema.json",
+  "title": "OrderFailed v1 payload",
+  "description": "Fact: the order failed and all side effects were undone. Topic: order.events.",
+  "type": "object",
+  "required": [
+    "orderId",
+    "reason"
+  ],
+  "additionalProperties": true,
+  "properties": {
+    "orderId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "reason": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    }
+  }
+}

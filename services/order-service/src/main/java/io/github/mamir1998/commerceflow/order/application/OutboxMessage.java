@@ -11,7 +11,8 @@ import java.util.UUID;
  * event stream and no event can describe a change that was rolled back.
  *
  * @param id the event id; consumers deduplicate on it
- * @param payload structured payload; serialized to JSON by the persistence adapter
+ * @param payload a registered contract record ({@code contracts/events}); serialized to JSON by the
+ *     persistence adapter with the shared codec
  * @param key Kafka message key; the order id, so all messages of one order keep their order
  */
 public record OutboxMessage(
@@ -23,7 +24,7 @@ public record OutboxMessage(
     int schemaVersion,
     String topic,
     String key,
-    Object payload,
+    Record payload,
     UUID correlationId,
     Optional<UUID> causationId,
     Instant createdAt) {

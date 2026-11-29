@@ -38,12 +38,16 @@ Verified on 2026-11-28/29, Windows 11 Pro, Temurin 21.0.13.1+2, Docker Engine 29
 | Testcontainers (junit-jupiter, postgresql) | 2.0.5 | resolved; `org.testcontainers.postgresql.PostgreSQLContainer` |
 | Spring Security (OAuth2 resource server, test) | managed by Boot 4.1.3 | resolved (order-service) |
 | WireMock standalone (not in Boot BOM) | 3.13.2 | resolved (order-service tests) |
+| kafka-clients / spring-kafka | 4.2.2 / 4.1.3 (managed by Boot) | kafka-clients resolved (contracts tests); spring-kafka planned for milestone 6 |
+| Testcontainers Kafka | 2.0.5 | resolved; `org.testcontainers.kafka.KafkaContainer` |
+| networknt json-schema-validator (not in Boot BOM) | 3.0.9 | resolved (test scope); built on Jackson 3 |
 
 ## Container images
 
 | Image | Reference | Status |
 |---|---|---|
 | PostgreSQL | `postgres:18.7-alpine3.24@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71` | pulled and run (Compose and Testcontainers). 18.x chosen over the new 19.0. |
+| Apache Kafka | `apache/kafka:4.2.2@sha256:1213eb3943d551e5ed1fca7a4e109001cee35770b66a02a0c37a8964efe09b69` | pulled and run (Compose and Testcontainers), KRaft single node |
 
 ## Build plugins (explicitly pinned in the parent POM)
 

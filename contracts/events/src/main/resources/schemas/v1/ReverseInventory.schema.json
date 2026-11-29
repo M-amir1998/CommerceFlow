@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/M-amir1998/CommerceFlow/contracts/events/v1/ReverseInventory.schema.json",
+  "title": "ReverseInventory v1 payload",
+  "description": "Command: undo a commit, exactly once. Topic: inventory.commands.",
+  "type": "object",
+  "required": [
+    "orderId"
+  ],
+  "additionalProperties": true,
+  "properties": {
+    "orderId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    }
+  }
+}

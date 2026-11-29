@@ -36,6 +36,7 @@
   </scm>
 
   <modules>
+    <module>contracts/events</module>
     <module>services/product-service</module>
     <module>services/inventory-service</module>
     <module>services/order-service</module>
@@ -52,6 +53,7 @@
     <!-- 3.2.0 is built against Boot 4.1.2; 3.2.1 targets Boot 4.2.0, so it is not used with Boot 4.1. -->
     <springdoc.version>3.2.0</springdoc.version>
     <wiremock.version>3.13.2</wiremock.version>
+    <json-schema-validator.version>3.0.9</json-schema-validator.version>
 
     <!-- Build plugins (pinned; never floating).
          google-java-format 1.37.0 fails inside Spotless 3.12.0 (InvocationTargetException);
@@ -83,6 +85,16 @@
         <groupId>com.tngtech.archunit</groupId>
         <artifactId>archunit-junit5</artifactId>
         <version>${archunit.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>io.github.m-amir1998.commerceflow</groupId>
+        <artifactId>event-contracts</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.networknt</groupId>
+        <artifactId>json-schema-validator</artifactId>
+        <version>${json-schema-validator.version}</version>
       </dependency>
       <dependency>
         <groupId>org.wiremock</groupId>

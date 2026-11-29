@@ -1,5 +1,6 @@
 package io.github.mamir1998.commerceflow.order.adapter.out.persistence;
 
+import io.github.mamir1998.commerceflow.contracts.events.EnvelopeCodec;
 import io.github.mamir1998.commerceflow.order.application.OrderCursor;
 import io.github.mamir1998.commerceflow.order.application.OrderRepository;
 import io.github.mamir1998.commerceflow.order.application.OutboxMessage;
@@ -21,7 +22,6 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
-import tools.jackson.databind.json.JsonMapper;
 
 /** PostgreSQL implementation of {@link OrderRepository} with explicit SQL. */
 @Repository
@@ -31,11 +31,11 @@ class JdbcOrderRepository implements OrderRepository {
       "id, customer_id, state, currency, total_minor, version, created_at, updated_at";
 
   private final JdbcClient jdbc;
-  private final JsonMapper json;
+  private final EnvelopeCodec codec;
 
-  JdbcOrderRepository(JdbcClient jdbc, JsonMapper json) {
+  JdbcOrderRepository(JdbcClient jdbc, EnvelopeCodec codec) {
     this.jdbc = jdbc;
-    this.json = json;
+    this.codec = codec;
   }
 
   @Override
@@ -132,7 +132,7 @@ class JdbcOrderRepository implements OrderRepository {
         .param("schemaVersion", m.schemaVersion())
         .param("topic", m.topic())
         .param("key", m.key())
-        .param("payload", json.writeValueAsString(m.payload()))
+        .param("payload", codec.payloadJson(m.payload()))
         .param("correlationId", m.correlationId())
         .param("causationId", m.causationId().orElse(null))
         .param("createdAt", utc(m.createdAt()))

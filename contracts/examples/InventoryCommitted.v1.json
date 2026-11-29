@@ -1,0 +1,15 @@
+{
+  "eventId": "10000000-0000-4000-8000-000000000006",
+  "eventType": "InventoryCommitted",
+  "schemaVersion": 1,
+  "occurredAt": "2026-06-01T10:00:00Z",
+  "producer": "inventory-service",
+  "aggregateType": "Order",
+  "aggregateId": "11111111-2222-4333-8444-555555555555",
+  "aggregateVersion": 1,
+  "correlationId": "11111111-2222-4333-8444-555555555555",
+  "causationId": null,
+  "payload": {
+    "orderId": "11111111-2222-4333-8444-555555555555"
+  }
+}

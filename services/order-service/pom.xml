@@ -17,6 +17,10 @@
 
   <dependencies>
     <dependency>
+      <groupId>io.github.m-amir1998.commerceflow</groupId>
+      <artifactId>event-contracts</artifactId>
+    </dependency>
+    <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-webmvc</artifactId>
     </dependency>

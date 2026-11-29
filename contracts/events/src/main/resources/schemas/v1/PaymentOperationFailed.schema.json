@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/M-amir1998/CommerceFlow/contracts/events/v1/PaymentOperationFailed.schema.json",
+  "title": "PaymentOperationFailed v1 payload",
+  "description": "Fact: the operation definitely did not take effect. Topic: payment.events.",
+  "type": "object",
+  "required": [
+    "orderId",
+    "operationId",
+    "operation",
+    "reason"
+  ],
+  "additionalProperties": true,
+  "properties": {
+    "orderId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "operationId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "operation": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "reason": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    }
+  }
+}

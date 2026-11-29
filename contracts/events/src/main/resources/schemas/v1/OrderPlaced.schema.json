@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/M-amir1998/CommerceFlow/contracts/events/v1/OrderPlaced.schema.json",
+  "title": "OrderPlaced v1 payload",
+  "description": "Fact: an order was accepted and stored in PENDING. Topic: order.events.",
+  "type": "object",
+  "required": [
+    "orderId",
+    "lines",
+    "totalMinor",
+    "currency"
+  ],
+  "additionalProperties": true,
+  "properties": {
+    "orderId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "lines": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 50,
+      "items": {
+        "type": "object",
+        "required": [
+          "sku",
+          "quantity",
+          "unitPriceMinor"
+        ],
+        "additionalProperties": true,
+        "properties": {
+          "sku": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "unitPriceMinor": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      }
+    },
+    "totalMinor": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "currency": {
+      "type": "string",
+      "pattern": "^[A-Z]{3}$"
+    }
+  }
+}

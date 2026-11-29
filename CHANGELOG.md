@@ -8,6 +8,12 @@ All notable changes are documented here. The format follows
 
 ### Added
 
+- Event contracts module (`contracts/events`): versioned envelope, 25 v1 command and event
+  records, topic and header names, JSON Schemas (2020-12) and examples, and a codec with a
+  type allowlist, 64 KiB limit, version gate and tolerant reading (ADR 0006). The order
+  service now writes the contract `OrderPlaced` v1 payload.
+- Single-node Kafka 4.2.2 (KRaft) in Compose with explicit topics and DLQs; a real-broker
+  smoke test with Testcontainers.
 - Order service: idempotent `POST /api/v1/orders` (ADR 0005) with a canonical request hash,
   frozen catalog prices and a server-computed total, 202 + Location, `GET` by id with
   object-level authorization, keyset-paginated history, the order state transition table,

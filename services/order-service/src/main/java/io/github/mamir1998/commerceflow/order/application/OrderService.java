@@ -1,5 +1,7 @@
 package io.github.mamir1998.commerceflow.order.application;
 
+import io.github.mamir1998.commerceflow.contracts.events.MessageType;
+import io.github.mamir1998.commerceflow.contracts.events.OrderMessages;
 import io.github.mamir1998.commerceflow.order.application.CatalogPort.PriceQuote;
 import io.github.mamir1998.commerceflow.order.application.OrderExceptions.IdempotencyConflictException;
 import io.github.mamir1998.commerceflow.order.application.OrderExceptions.InvalidPageSizeException;
@@ -47,7 +49,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 public class OrderService {
 
-  static final String ORDER_EVENTS_TOPIC = "order.events";
   private static final Logger log = LoggerFactory.getLogger(OrderService.class);
 
   private final OrderRepository repository;
@@ -144,42 +145,36 @@ public class OrderService {
     return lines;
   }
 
+  /**
+   * The {@code OrderPlaced} v1 fact from the shared contracts. Deliberately free of customer
+   * identity: other services need what was ordered, not who ordered it.
+   */
   private OutboxMessage orderPlaced(Order order, Instant now) {
-    List<OrderPlacedPayload.Line> lines =
-        order.lines().stream()
-            .map(
-                l ->
-                    new OrderPlacedPayload.Line(
-                        l.sku().value(), l.quantity(), l.unitPrice().minorUnits()))
-            .toList();
-    OrderPlacedPayload payload =
-        new OrderPlacedPayload(
+    OrderMessages.OrderPlaced payload =
+        new OrderMessages.OrderPlaced(
             order.id(),
-            lines,
+            order.lines().stream()
+                .map(
+                    l ->
+                        new OrderMessages.Line(
+                            l.sku().value(), l.quantity(), l.unitPrice().minorUnits()))
+                .toList(),
             order.total().minorUnits(),
             order.total().currency().getCurrencyCode());
+    MessageType type = MessageType.of(payload);
     return new OutboxMessage(
         ids.newId(),
         "Order",
         order.id(),
         order.version(),
-        "OrderPlaced",
-        1,
-        ORDER_EVENTS_TOPIC,
+        type.typeName(),
+        MessageType.CURRENT_SCHEMA_VERSION,
+        type.topic(),
         order.id().toString(),
         payload,
         order.id(),
         Optional.empty(),
         now);
-  }
-
-  /**
-   * Payload of the {@code OrderPlaced} v1 message. Deliberately free of customer identity: other
-   * services need what was ordered, not who ordered it.
-   */
-  public record OrderPlacedPayload(
-      UUID orderId, List<Line> lines, long totalMinor, String currency) {
-    public record Line(String sku, int quantity, long unitPriceMinor) {}
   }
 
   // ---- Queries --------------------------------------------------------------------------------

@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/M-amir1998/CommerceFlow/contracts/events/v1/InventoryCommitted.schema.json",
+  "title": "InventoryCommitted v1 payload",
+  "description": "Fact: reserved units were taken out of stock. Topic: inventory.events.",
+  "type": "object",
+  "required": [
+    "orderId"
+  ],
+  "additionalProperties": true,
+  "properties": {
+    "orderId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    }
+  }
+}

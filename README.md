@@ -6,8 +6,8 @@ handling and engineering trade-offs can be explained, reproduced and tested inde
 
 > **Status: early development (milestone 4 of 16).** A catalog service, an inventory service
 > (concurrency-safe reservations) and an order service (idempotent, JWT-secured order placement)
-> exist on PostgreSQL. They are not connected by events yet: Kafka, payments and the checkout saga
-> come next, so orders currently stay PENDING. [PROJECT_STATUS.md](PROJECT_STATUS.md) lists what is
+> exist on PostgreSQL. Versioned Kafka contracts and a local KRaft broker exist, but services do
+> not exchange messages yet (outbox relay, payments and the saga come next), so orders stay PENDING. [PROJECT_STATUS.md](PROJECT_STATUS.md) lists what is
 > VALIDATED and with which evidence. No benchmarks have been run.
 
 ## The problem
@@ -51,7 +51,8 @@ business effects. Details: [docs/architecture/overview.md](docs/architecture/ove
 | OpenAPI 3.1 contract with drift test | `contracts/openapi/product-service.json` |
 | Inventory service: all-or-nothing, idempotent stock reservations with a global lock order; audited stock movements | Implemented. Tests show no oversell (40 buyers, 10 units), no deadlock and no duplicate holds, against real PostgreSQL |
 | Order service: `POST /orders` with `Idempotency-Key` (one order per customer and key, also under concurrency), frozen prices, 202 + Location, keyset history, JWT roles and object-level authorization, transactional outbox row | Implemented, tested against real PostgreSQL with test JWTs |
-| Compose file with PostgreSQL (per-service databases and non-superuser roles) | Implemented, started locally |
+| Event contracts: versioned envelope, 25 command/event types, JSON Schemas and examples, codec with allowlist, size limit and version gate | Implemented; contract tests and a real-broker test pass |
+| Compose file with PostgreSQL (per-service databases and non-superuser roles) and one Kafka broker (KRaft) | Implemented, started locally |
 | ArchUnit layering rules | Implemented, passing |
 | Jenkinsfile (lean stages) | Written, **not yet executed on a Jenkins controller** |
 | Everything else in the architecture diagram | Planned, see the [implementation plan](docs/development/IMPLEMENTATION_PLAN.md) |
@@ -148,8 +149,10 @@ demonstrates it.
 services/product-service   catalog service
 services/inventory-service stock and reservations
 services/order-service     orders and idempotent checkout API (more services arrive milestone by milestone)
+contracts/events           message envelope, payload records, JSON Schemas, codec
+contracts/examples         one example message per type (validated by tests)
 contracts/openapi          committed OpenAPI documents, checked by contract tests
-deployment/compose         PostgreSQL bootstrap for the Compose stack (compose.yaml at the root)
+deployment/compose         PostgreSQL and Kafka bootstrap for the Compose stack (compose.yaml at the root)
 config/spotbugs            static-analysis exclusions (each one justified)
 scripts/                   doctor, storage status, JDK bootstrap, guarded cleanup
 docs/                      architecture, ADRs, development plan, CI
@@ -160,7 +163,7 @@ Jenkinsfile                CI pipeline (Jenkins only)
 
 - [Project status](PROJECT_STATUS.md): what is implemented, validated or blocked, with evidence
 - [Implementation plan](docs/development/IMPLEMENTATION_PLAN.md) and [next steps](docs/development/NEXT_STEPS.md)
-- [Architecture overview](docs/architecture/overview.md), [catalog service](docs/architecture/catalog-service.md), [inventory service](docs/architecture/inventory-service.md), [order service](docs/architecture/order-service.md) and [dependency matrix](docs/architecture/dependency-matrix.md)
+- [Architecture overview](docs/architecture/overview.md), [catalog service](docs/architecture/catalog-service.md), [inventory service](docs/architecture/inventory-service.md), [order service](docs/architecture/order-service.md), [messaging](docs/architecture/messaging.md) and [dependency matrix](docs/architecture/dependency-matrix.md)
 - [Architecture decision records](docs/adr/)
 - [Jenkins CI](docs/ci/jenkins.md)
 - [Contributing](CONTRIBUTING.md) and [security policy](SECURITY.md)
