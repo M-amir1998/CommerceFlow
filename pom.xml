@@ -42,6 +42,8 @@
     <module>services/inventory-service</module>
     <module>services/order-service</module>
     <module>services/payment-service</module>
+    <!-- Last: launches the service jars built above (only with -Pintegration). -->
+    <module>integration-tests</module>
   </modules>
 
   <properties>
@@ -56,6 +58,8 @@
     <springdoc.version>3.2.0</springdoc.version>
     <wiremock.version>3.13.2</wiremock.version>
     <json-schema-validator.version>3.0.9</json-schema-validator.version>
+    <!-- Same version Spring Security 7 resolves transitively; used to sign test-only tokens. -->
+    <nimbus-jose-jwt.version>10.9.1</nimbus-jose-jwt.version>
 
     <!-- Build plugins (pinned; never floating).
          google-java-format 1.37.0 fails inside Spotless 3.12.0 (InvocationTargetException);
@@ -97,6 +101,11 @@
         <groupId>io.github.m-amir1998.commerceflow</groupId>
         <artifactId>messaging-support</artifactId>
         <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.nimbusds</groupId>
+        <artifactId>nimbus-jose-jwt</artifactId>
+        <version>${nimbus-jose-jwt.version}</version>
       </dependency>
       <dependency>
         <groupId>com.networknt</groupId>

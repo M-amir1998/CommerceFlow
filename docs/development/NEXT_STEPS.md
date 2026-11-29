@@ -4,21 +4,23 @@ Updated at the end of every milestone. Start a new session by reading this file 
 `PROJECT_STATUS.md`, then run `git status`, `git log --oneline -5` and `git fetch` to compare
 with `origin/main`.
 
-## Immediately next: milestone 8 part 3 (cross-service end-to-end run)
+## Immediately next: milestone 9 (notifications, Keycloak, gateway)
 
-1. Create an `integration-tests` Maven module, last in the reactor. Its JUnit tests start
-   PostgreSQL (all service databases, using the init script), Kafka plus topics, and a test-only
-   OIDC issuer (WireMock JWKS with an RSA key generated per run). They then launch the product,
-   inventory, order and payment jars as processes, with capped heaps and random ports.
-2. Scenarios (assert through HTTP and test-only database checks):
-   - the happy path reaches CONFIRMED with stock deducted, one capture and one ledger entry;
-   - insufficient stock gives FAILED;
-   - a decline (amount ...401) gives FAILED with stock released;
-   - a capture rejection (...402) gives FAILED with stock reversed and the payment voided;
-   - an unconfirmable authorization (...505) gives MANUAL_REVIEW;
-   - a duplicate POST gives one order;
-   - customer B cannot read A's order.
-3. Stop the Compose stack before running (RAM).
+1. `services/notification-worker`: consumes `order.events` (OrderConfirmed, OrderFailed,
+   OrderNeedsReview), keeps a `notification` table with a unique constraint on the business
+   notification id, uses a local fake sink (a log line or a table with a synthetic address
+   derived from the customer ref), and has its own inbox, retries and DLQ. A failing sink never
+   affects orders.
+2. Keycloak: a versioned realm import under `deployment/keycloak/` (realm `commerceflow`, roles
+   customer, catalog-admin, inventory-admin, operations-admin; a public client with PKCE for
+   humans; a confidential client with client credentials for tests; audience `commerceflow-api`).
+   Pin the image and add it to Compose.
+3. Resource-server security for product and inventory admin routes (catalog-admin,
+   inventory-admin), and for internal routes (service identity or not exposed). Add negative
+   tests.
+4. Gateway (Spring Cloud Gateway, server-webflux, release train 2025.1.5): routes for the catalog
+   and order APIs only (no `/internal`, no `/admin` or actuator exposure by default), JWT
+   validation, request ids, size limits, timeouts and error mapping.
 
 ## Known follow-ups
 

@@ -6,9 +6,8 @@ Design decision: [ADR 0008](../adr/0008-orchestrated-checkout-saga.md). Code:
 [`SagaCoordinator`](../../services/order-service/src/main/java/io/github/mamir1998/commerceflow/order/application/saga/SagaCoordinator.java)
 (lock, decide, persist, emit).
 
-> Status (milestone 8): forward path, compensation, manual review, deadlines and the operator API
-> are implemented and tested inside the order service. A cross-service run on a real broker is
-> next (milestone 8, part 3).
+> Status (milestone 8): implemented and tested inside the order service, and **end to end across
+> the real services** (separate processes, real broker, real PostgreSQL); see below.
 
 ## Happy path
 
@@ -154,6 +153,36 @@ Operator API (`operations-admin`):
   original operation ids. It is audited, including refusals for finished sagas.
 - There is deliberately no endpoint that sets a state. Resolving MANUAL_REVIEW orders is a
   documented runbook procedure (milestone 12).
+
+## End-to-end evidence (`integration-tests`)
+
+`CheckoutEndToEndIT` starts PostgreSQL (the real init script creates every service database),
+one Kafka broker with the real topics, and a **test-only OIDC issuer**: WireMock serves a JWKS
+for an RSA key generated per run. It then launches the product, inventory, payment and order
+**jars as separate processes** (256 MB heap each) and drives them over HTTP with signed tokens.
+
+| Scenario | Asserted outcome |
+|---|---|
+| Happy path (2 units) | CONFIRMED; on-hand 10 -> 8, reserved 0; ledger `AUTHORIZED:2598, CAPTURED:2598` |
+| Insufficient stock | FAILED; nothing reserved; no ledger entry |
+| Payment declined (price ...401) | FAILED; stock released (reserved 0, on-hand unchanged); no ledger entry |
+| Capture rejected after stock commit (price ...402) | FAILED; stock reversed (on-hand back to 5); ledger `AUTHORIZED, VOIDED` |
+| Unconfirmable payment (price ...505) | MANUAL_REVIEW; no ledger entry |
+| Same Idempotency-Key twice; another customer; no token | one order; 404 for the other customer; 401 without a token |
+| 20 concurrent buyers, 5 units | exactly 5 CONFIRMED and 15 FAILED; on-hand 0, reserved 0 |
+
+The recorded run took 60 s for all 7 scenarios on the development laptop. Service logs are
+written to `integration-tests/target/e2e-logs/`. The saga transitions in those logs matched the
+scenarios: 7 confirmations, 16 reservation failures, and the expected compensation and review
+paths.
+
+```bash
+./mvnw -Pintegration verify     # builds the jars, then runs every IT including the end-to-end suite
+./mvnw -Pintegration -pl integration-tests verify   # end-to-end only (jars must already be built)
+```
+
+Stop the Compose stack first (`docker compose stop`). The suite runs its own PostgreSQL and
+Kafka containers plus four JVMs.
 
 ## Rules every transition follows
 

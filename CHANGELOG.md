@@ -8,6 +8,10 @@ All notable changes are documented here. The format follows
 
 ### Added
 
+- `integration-tests` module: a cross-service end-to-end suite that launches the product,
+  inventory, payment and order jars as processes against Testcontainers PostgreSQL and Kafka,
+  with a test-only OIDC issuer (WireMock JWKS, per-run RSA key). 7 scenarios, including
+  concurrent limited stock.
 - Checkout saga (part 2): compensation (release after a decline, void after a rejected stock
   commit, reverse plus void after a failed capture), FAILED only once all compensations are
   confirmed, MANUAL_REVIEW for unknown payment outcomes, failed compensations or exhausted

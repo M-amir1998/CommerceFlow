@@ -7,8 +7,9 @@ handling and engineering trade-offs can be explained, reproduced and tested inde
 > **Status: early development (milestone 7 of 16).** Catalog, inventory, order and a simulated
 > payment service run on PostgreSQL. A transactional outbox, idempotent Kafka consumers and DLQs
 > connect them. The checkout saga (reserve, authorize, commit stock, capture, confirm, with
-> compensation and manual review) is implemented and tested inside the order service; a
-> cross-service end-to-end run is next. [PROJECT_STATUS.md](PROJECT_STATUS.md) lists what is
+> compensation and manual review) runs **end to end across the real services**: an automated suite
+> launches the service jars as processes against real Kafka and PostgreSQL. Still to come:
+> notifications, Keycloak, gateway, Redis, the full Compose stack, observability and benchmarks. [PROJECT_STATUS.md](PROJECT_STATUS.md) lists what is
 > VALIDATED and with which evidence. No benchmarks have been run.
 
 ## The problem
@@ -55,6 +56,8 @@ business effects. Details: [docs/architecture/overview.md](docs/architecture/ove
 | Event contracts: versioned envelope, 25 command/event types, JSON Schemas and examples, codec with allowlist, size limit and version gate | Implemented; contract tests and a real-broker test pass |
 | Transactional outbox relay and idempotent consumers (inbox, DLQ), shared mechanism library | Implemented; tested on a real broker, including crash windows and a paused broker |
 | Simulated payment service: idempotent authorize/capture/void/refund, append-only ledger, reconciliation of crashes and ambiguous timeouts | Implemented; tests show one charge per operation under duplicates, crashes, timeouts and races |
+| Checkout saga with compensation (release; void; reverse+void), manual review, deadlines and an audited operator retry | Implemented; tested in-service and end to end |
+| End-to-end suite: 4 service processes, real Kafka and PostgreSQL, test-only token issuer | 7 scenarios pass, including 20 concurrent buyers for 5 units (exactly 5 confirmed) |
 | Compose file with PostgreSQL (per-service databases and non-superuser roles) and one Kafka broker (KRaft) | Implemented, started locally |
 | ArchUnit layering rules | Implemented, passing |
 | Jenkinsfile (lean stages) | Written, **not yet executed on a Jenkins controller** |
@@ -154,6 +157,7 @@ services/inventory-service stock and reservations
 services/order-service     orders and idempotent checkout API
 services/payment-service   simulated payments, ledger and reconciliation
 libs/messaging             outbox relay, inbox, DLQ wiring (mechanism only, ADR 0007)
+integration-tests          end-to-end suite launching the service jars (needs Docker)
 contracts/events           message envelope, payload records, JSON Schemas, codec
 contracts/examples         one example message per type (validated by tests)
 contracts/openapi          committed OpenAPI documents, checked by contract tests
@@ -168,7 +172,7 @@ Jenkinsfile                CI pipeline (Jenkins only)
 
 - [Project status](PROJECT_STATUS.md): what is implemented, validated or blocked, with evidence
 - [Implementation plan](docs/development/IMPLEMENTATION_PLAN.md) and [next steps](docs/development/NEXT_STEPS.md)
-- [Architecture overview](docs/architecture/overview.md), [catalog service](docs/architecture/catalog-service.md), [inventory service](docs/architecture/inventory-service.md), [order service](docs/architecture/order-service.md), [payments](docs/architecture/payment-service.md), [messaging](docs/architecture/messaging.md) and [dependency matrix](docs/architecture/dependency-matrix.md)
+- [Architecture overview](docs/architecture/overview.md), [catalog service](docs/architecture/catalog-service.md), [inventory service](docs/architecture/inventory-service.md), [order service](docs/architecture/order-service.md), [payments](docs/architecture/payment-service.md), [checkout saga](docs/architecture/checkout-saga.md), [messaging](docs/architecture/messaging.md) and [dependency matrix](docs/architecture/dependency-matrix.md)
 - [Architecture decision records](docs/adr/)
 - [Jenkins CI](docs/ci/jenkins.md)
 - [Contributing](CONTRIBUTING.md) and [security policy](SECURITY.md)
