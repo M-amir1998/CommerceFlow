@@ -8,7 +8,7 @@ working, with evidence), **BLOCKED** (cannot run; prerequisite named), **PLANNED
 | Repository | https://github.com/M-amir1998/CommerceFlow |
 | Version | 0.1.0-SNAPSHOT (no release tagged) |
 | Branch | `main` |
-| Current milestone | 15 (Kubernetes and Jenkins hardening) next; milestone 14 complete |
+| Current milestone | 16 (docs, assets and release gate) next; milestone 15 complete |
 | Last verified remote SHA | see the Git verification log below |
 | Tested OS | Windows 11 Pro 10.0.26300, Git Bash and Windows PowerShell 5.1 |
 | Hardware | 12 logical CPUs, 15.6 GiB RAM, about 70 GiB free disk |
@@ -34,7 +34,7 @@ working, with evidence), **BLOCKED** (cannot run; prerequisite named), **PLANNED
 | 12 | Observability | VALIDATED (local) | Prometheus endpoint in every service (gateway on an unpublished management port), bounded-label business metrics, OpenTelemetry traces carried across the outbox and Kafka, ECS JSON logs with trace ids, `compose.observe.yaml` (Prometheus, Grafana with 5 provisioned dashboards, Jaeger), 8 alert rules (`promtool` checked), runbooks and SLO definitions. Real run: one checkout = one trace over 6 services (61 spans for a compensation); screenshots in `docs/observability/evidence.md`. `TracePropagationTest` (3), `ObservabilityIT` (2). Alerts not yet seen firing (milestone 13) |
 | 13 | Failure drills and acceptance | VALIDATED (local) | `FailureDrillsIT` 7/7 on real processes: payment, inventory and order service killed and restarted, Kafka and PostgreSQL frozen, slow provider, saga budget exhausted. Safety (charged once, stock conserved) and liveness checked separately; recovery times recorded. Every specification scenario is mapped to a test (`docs/reliability/failure-drills.md`). DLQ redrive tool with audit (`DlqRedriveIT` 3, `DlqRedriveTest` 2). Alerts seen firing on the observe stack (`MessagesDeadLettered`, `StuckOrders`). Fixed: hung requests on a frozen database (JDBC socket timeout) and a dead-letter alert that missed the first dead letter |
 | 14 | Benchmarks | VALIDATED (local) | k6 2.4 harness with resource guard, quiescence between studies, database-timestamp completion times and independent invariants (`benchmarks/`). Three full runs recorded in `results/`. Fixed run: acceptance peaks at 37 to 54 orders/s; completion is CPU-bound in order-service; limited stock confirms exactly 100 of 100; idempotency exact; a 30 s broker freeze under load fully recovers (6,551 of 6,551 confirmed). The SLOs are missed under sustained load (reported). Found and fixed: outbox claim query 33.6 s to 17 ms on a 12,000-message backlog (the relay had stalled), rate-limit deadline too tight, stale jars without `clean`. `docs/benchmarks/checkout-load.md` |
-| 15 | Kubernetes and Jenkins hardening | PLANNED | |
+| 15 | Kubernetes and Jenkins hardening | VALIDATED (local), with blockers | Helm chart: `helm lint --strict` and kubeconform (Kubernetes 1.31 schemas) for the defaults (25 objects) and all optional features (26); deployed to kind (Kubernetes 1.34.11): six pods ready, demo order CONFIRMED. **BLOCKED:** NetworkPolicy enforcement (kindnet's nftables fails on the WSL2 kernel); Kubernetes 1.35+ nodes (cgroup v1 VM). Jenkinsfile with secret scan, SBOM, Trivy jar and image scans, Helm checks, separate end-to-end stage and opt-in drills, load, kind and docs drift. **Not executed on Jenkins** (no controller); `scripts/ci-local.sh` ran all 16 gates: PASS. Three HIGH CVEs in transitive Kafka compression libraries fixed by pinning (0 HIGH or CRITICAL left); gates rerun after the pins: PASS (the end-to-end smoke failed once under host memory pressure, which exposed and fixed leaked service JVMs on a failed start; PASS on rerun) |
 | 16 | Docs, assets and release | PLANNED | |
 
 ## Components
@@ -82,10 +82,10 @@ working, with evidence), **BLOCKED** (cannot run; prerequisite named), **PLANNED
 | Notification worker: inbox plus unique business key (one notification per order and kind), at-least-once delivery to a fake sink with leases, backoff and FAILED after max attempts, synthetic `example.invalid` recipients (DB CHECK), DLQ | VALIDATED | `NotificationServiceIT` (7), `NotificationMessagingIT` (1, real broker), `RecipientsTest` (3), `CheckoutEndToEndIT` |
 | Redis | PLANNED | |
 | Integration tests (Testcontainers) | VALIDATED | Docker Desktop started 2026-11-28; 14 ITs pass |
-| Jenkins pipeline | IMPLEMENTED, not executed | No Jenkins controller available. Local equivalents ran (see below). |
+| Jenkins pipeline | IMPLEMENTED, not executed on Jenkins | No controller available. `scripts/ci-local.sh` runs the same 16 gates with the same pinned images: all PASS (docs/ci/jenkins.md) |
 | Compose stack and images | VALIDATED (local) | `docs/development/local-stack.md` |
-| Helm | PLANNED | milestone 15 |
-| Security scans, SBOM | PLANNED | |
+| Helm chart | VALIDATED (lint, schema, kind deployment) | NetworkPolicy enforcement BLOCKED on this machine (kindnet nftables on WSL2); docs/deployment/kubernetes.md |
+| Security scans and SBOM | VALIDATED (local) | Gitleaks (history): 0 findings. Trivy 0.76.2 on jars and six images: 0 HIGH or CRITICAL after pinning lz4-java 1.11.4 and snappy-java 1.1.10.12. CycloneDX 1.6 SBOM, 236 components |
 | Benchmarks | VALIDATED (local) | Catalog SQL index study, cache vs database latency, and checkout load and recovery studies (`docs/benchmarks/checkout-load.md`, raw summaries in `results/B2026*`). Laptop numbers only |
 
 ## Test counts (latest local run)
@@ -101,7 +101,7 @@ working, with evidence), **BLOCKED** (cannot run; prerequisite named), **PLANNED
 | Unit (libs/messaging; failure classification, trace propagation with the real OpenTelemetry bridge) | 5 | 0 | 0 | `./mvnw -pl libs/messaging test` |
 | Outbox relay, real PostgreSQL and Kafka (libs/messaging; includes the 12,000-message claim regression) | 7 | 0 | 0 | `./mvnw -Pintegration -pl contracts/events,libs/messaging verify` |
 | Unit + WireMock + ArchUnit (order-service) | 60 | 0 | 0 | `./mvnw -pl services/order-service verify` |
-| Integration, Testcontainers PostgreSQL and Kafka (order-service) | 35 | 0 | 0 |
+| Integration, Testcontainers PostgreSQL and Kafka (order-service) | 35 | 0 | 0 | `./mvnw -Pintegration -pl services/order-service verify` |
 | Unit + ArchUnit (payment-service) | 12 | 0 | 0 | `./mvnw -pl services/payment-service verify` |
 | Integration, Testcontainers PostgreSQL and Kafka (payment-service) | 17 | 0 | 0 | `./mvnw -Pintegration -pl services/payment-service verify` |
 | Unit (notification-worker) | 10 | 0 | 0 | `./mvnw -pl services/notification-worker test` |
@@ -110,7 +110,7 @@ working, with evidence), **BLOCKED** (cannot run; prerequisite named), **PLANNED
 | End to end, 5 service processes and the gateway plus PostgreSQL, Kafka, Redis and a test issuer (integration-tests) | 9 | 0 | 0 | `./mvnw -Pintegration verify` |
 | Failure drills, real processes and containers (integration-tests) | 7 | 0 | 0 | `./mvnw -Pintegration -pl integration-tests verify -Dit.test=FailureDrillsIT` |
 | DLQ redrive tool, unit and real broker (tools/dlq-redrive) | 5 | 0 | 0 | `./mvnw -Pintegration -pl tools/dlq-redrive verify` |
-| Real Keycloak 26.8.2 with the realm import, plus product-service (integration-tests) | 3 | 0 | 0 | `./mvnw -Pintegration verify` | `./mvnw -Pintegration -pl services/order-service verify` |
+| Real Keycloak 26.8.2 with the realm import, plus product-service (integration-tests) | 3 | 0 | 0 | `./mvnw -Pintegration -pl integration-tests verify -Dit.test=KeycloakRealmIT` |
 
 Coverage (product-service, unit + integration, JaCoCo): 96.0% of lines (453/472) and 79.4% of
 branches (104/131). Reported but not gated until a baseline exists across business modules.
@@ -200,7 +200,9 @@ branches (104/131). Reported but not gated until a baseline exists across busine
 | 11 | `25ab04c` feat(deployment): add reproducible resource-bounded local stack | yes | yes | `25ab04c` = `origin/main` |
 | 12 | `3564318` feat(observability): instrument checkout and infrastructure | yes | yes | `3564318` = `origin/main` |
 | 13 | `67363b8` test(reliability): verify checkout under concurrent failures | yes | yes | `67363b8` = `origin/main` |
-| 14 | see `git log` (subject `feat(benchmarks): add reproducible checkout load and recovery studies`) | pending | pending | pending |
+| 14 | `8a825e7` feat(benchmarks): add reproducible checkout load and recovery studies | yes | yes | `8a825e7` = `origin/main` |
+| 15a | `11add1f` feat(deployment): add Helm-based deployment | yes | yes | `11add1f` = `origin/main` |
+| 15b | see `git log` (subject `ci: enforce backend quality and security gates`) | pending | pending | pending |
 
 ## Blockers
 

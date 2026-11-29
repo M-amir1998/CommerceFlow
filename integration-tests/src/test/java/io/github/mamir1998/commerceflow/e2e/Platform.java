@@ -96,72 +96,83 @@ final class Platform implements AutoCloseable {
                     .withHeader("Content-Type", "application/json")
                     .withBody(new JWKSet(signingKey.toPublicJWK()).toString())));
 
-    for (String s :
-        List.of("product", "inventory", "payment", "order", "notification", "gateway")) {
-      ports.put(s, ServiceProcess.freePort());
-    }
-    start(
-        "product",
-        "product-service",
-        ports,
-        Map.of("CATALOG_DB_URL", jdbc("catalog"), "CATALOG_DB_PASSWORD", "synthetic-catalog"));
-    start(
-        "inventory",
-        "inventory-service",
-        ports,
-        Map.of(
-            "INVENTORY_DB_URL", jdbc("inventory"), "INVENTORY_DB_PASSWORD", "synthetic-inventory"));
-    start(
-        "payment",
-        "payment-service",
-        ports,
-        Map.of(
-            "PAYMENTS_DB_URL",
-            jdbc("payments"),
-            "PAYMENTS_DB_PASSWORD",
-            "synthetic-payments",
-            // Faster reconciliation so the unknown-outcome scenario resolves in seconds.
-            "COMMERCEFLOW_PAYMENTS_BACKOFF_BASE",
-            "PT0.2S",
-            "COMMERCEFLOW_PAYMENTS_BACKOFF_MAX",
-            "PT1S",
-            "COMMERCEFLOW_PAYMENTS_ESCALATE_AFTER_ATTEMPTS",
-            "3",
-            "COMMERCEFLOW_PAYMENTS_RECONCILE_INTERVAL",
-            "PT0.5S"));
-    start(
-        "order",
-        "order-service",
-        ports,
-        Map.of(
-            "ORDERS_DB_URL",
-            jdbc("orders"),
-            "ORDERS_DB_PASSWORD",
-            "synthetic-orders",
-            "CATALOG_BASE_URL",
-            "http://127.0.0.1:" + ports.get("product")));
-    start(
-        "notification",
-        "notification-worker",
-        ports,
-        Map.of(
-            "NOTIFICATIONS_DB_URL",
-            jdbc("notifications"),
-            "NOTIFICATIONS_DB_PASSWORD",
-            "synthetic-notifications"));
-    start(
-        "gateway",
-        "api-gateway",
-        ports,
-        Map.of(
-            "CATALOG_BASE_URL",
-            "http://127.0.0.1:" + ports.get("product"),
-            "ORDERS_BASE_URL",
-            "http://127.0.0.1:" + ports.get("order"),
-            "MANAGEMENT_PORT",
-            Integer.toString(ServiceProcess.freePort())));
-    for (ServiceProcess s : services.values()) {
-      s.awaitReady();
+    // If any service fails to start or become ready, stop everything already launched: the
+    // caller never gets a Platform to close, and child processes outlive the test JVM.
+    // (Found when a slow machine missed the readiness window and six service JVMs leaked.)
+    try {
+      for (String s :
+          List.of("product", "inventory", "payment", "order", "notification", "gateway")) {
+        ports.put(s, ServiceProcess.freePort());
+      }
+      start(
+          "product",
+          "product-service",
+          ports,
+          Map.of("CATALOG_DB_URL", jdbc("catalog"), "CATALOG_DB_PASSWORD", "synthetic-catalog"));
+      start(
+          "inventory",
+          "inventory-service",
+          ports,
+          Map.of(
+              "INVENTORY_DB_URL",
+              jdbc("inventory"),
+              "INVENTORY_DB_PASSWORD",
+              "synthetic-inventory"));
+      start(
+          "payment",
+          "payment-service",
+          ports,
+          Map.of(
+              "PAYMENTS_DB_URL",
+              jdbc("payments"),
+              "PAYMENTS_DB_PASSWORD",
+              "synthetic-payments",
+              // Faster reconciliation so the unknown-outcome scenario resolves in seconds.
+              "COMMERCEFLOW_PAYMENTS_BACKOFF_BASE",
+              "PT0.2S",
+              "COMMERCEFLOW_PAYMENTS_BACKOFF_MAX",
+              "PT1S",
+              "COMMERCEFLOW_PAYMENTS_ESCALATE_AFTER_ATTEMPTS",
+              "3",
+              "COMMERCEFLOW_PAYMENTS_RECONCILE_INTERVAL",
+              "PT0.5S"));
+      start(
+          "order",
+          "order-service",
+          ports,
+          Map.of(
+              "ORDERS_DB_URL",
+              jdbc("orders"),
+              "ORDERS_DB_PASSWORD",
+              "synthetic-orders",
+              "CATALOG_BASE_URL",
+              "http://127.0.0.1:" + ports.get("product")));
+      start(
+          "notification",
+          "notification-worker",
+          ports,
+          Map.of(
+              "NOTIFICATIONS_DB_URL",
+              jdbc("notifications"),
+              "NOTIFICATIONS_DB_PASSWORD",
+              "synthetic-notifications"));
+      start(
+          "gateway",
+          "api-gateway",
+          ports,
+          Map.of(
+              "CATALOG_BASE_URL",
+              "http://127.0.0.1:" + ports.get("product"),
+              "ORDERS_BASE_URL",
+              "http://127.0.0.1:" + ports.get("order"),
+              "MANAGEMENT_PORT",
+              Integer.toString(ServiceProcess.freePort())));
+      for (ServiceProcess s : services.values()) {
+        s.awaitReady();
+      }
+    } catch (Exception | Error e) {
+      close();
+      throw e;
     }
   }
 

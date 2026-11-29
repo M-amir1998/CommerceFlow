@@ -4,7 +4,7 @@ Event-driven e-commerce microservices platform built with Java 21 and Spring Boo
 learning and portfolio project: the goal is a backend whose transactional correctness, failure
 handling and engineering trade-offs can be explained, reproduced and tested independently.
 
-> **Status: early development (milestone 15 of 16).** Catalog, inventory, order and a simulated
+> **Status: early development (milestone 16 of 16).** Catalog, inventory, order and a simulated
 > payment service run on PostgreSQL. A transactional outbox, idempotent Kafka consumers and DLQs
 > connect them. The checkout saga (reserve, authorize, commit stock, capture, confirm, with
 > compensation and manual review) runs **end to end across the real services**: an automated suite

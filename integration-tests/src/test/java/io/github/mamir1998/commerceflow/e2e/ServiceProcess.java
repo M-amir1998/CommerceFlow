@@ -83,7 +83,7 @@ final class ServiceProcess implements AutoCloseable {
 
   void awaitReady() throws InterruptedException {
     HttpClient http = HttpClient.newHttpClient();
-    long deadline = System.nanoTime() + Duration.ofSeconds(120).toNanos();
+    long deadline = System.nanoTime() + Duration.ofSeconds(180).toNanos(); // slow or busy machines
     while (System.nanoTime() < deadline) {
       if (!process.isAlive()) {
         throw new IllegalStateException(name + " exited; see target/e2e-logs/" + name + ".log");

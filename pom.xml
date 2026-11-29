@@ -84,6 +84,20 @@
 
   <dependencyManagement>
     <dependencies>
+      <!-- Security overrides for transitive dependencies of kafka-clients (Trivy, 2026-11-29):
+           lz4-java 1.11.2 CVE-2026-106451 (fixed in 1.11.4); snappy-java 1.1.10.7 CVE-2026-93451
+           and CVE-2026-108106 (fixed in 1.1.10.9). Declared before the imported BOMs so they win.
+           Remove once Spring Boot manages fixed versions. -->
+      <dependency>
+        <groupId>at.yawk.lz4</groupId>
+        <artifactId>lz4-java</artifactId>
+        <version>1.11.4</version>
+      </dependency>
+      <dependency>
+        <groupId>org.xerial.snappy</groupId>
+        <artifactId>snappy-java</artifactId>
+        <version>1.1.10.12</version>
+      </dependency>
       <dependency>
         <groupId>org.springframework.cloud</groupId>
         <artifactId>spring-cloud-dependencies</artifactId>
@@ -168,6 +182,18 @@
           <groupId>org.jacoco</groupId>
           <artifactId>jacoco-maven-plugin</artifactId>
           <version>${jacoco-maven-plugin.version}</version>
+        </plugin>
+        <!-- SBOM: ./mvnw cyclonedx:makeAggregateBom writes target/bom.json and target/bom.xml. -->
+        <plugin>
+          <groupId>org.cyclonedx</groupId>
+          <artifactId>cyclonedx-maven-plugin</artifactId>
+          <version>2.9.3</version>
+          <configuration>
+            <projectType>application</projectType>
+            <schemaVersion>1.6</schemaVersion>
+            <includeTestScope>false</includeTestScope>
+            <outputFormat>all</outputFormat>
+          </configuration>
         </plugin>
       </plugins>
     </pluginManagement>

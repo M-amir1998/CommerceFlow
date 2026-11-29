@@ -8,6 +8,13 @@ All notable changes are documented here. The format follows
 
 ### Added
 
+- Helm chart for the six services (probes, rolling updates, hardened security contexts,
+  per-service NetworkPolicies, optional HPA, PDB and ingress), schema-validated with
+  kubeconform, plus a kind setup that deploys it with dev-only dependencies and runs the demo.
+- Jenkinsfile hardened: Gitleaks secret scan, CycloneDX SBOM, Trivy dependency and image scans,
+  Helm lint and schema checks, a separate authenticated end-to-end stage, and opt-in failure
+  drills, load test, kind deployment and docs-drift stages. All tools are pinned images.
+  `scripts/ci-local.sh` runs the same gates locally.
 - Load studies (`benchmarks/`): a k6 2.4 script and a Python orchestrator with a resource guard,
   a clean warm-up, quiescence between studies, completion times from database timestamps,
   independent invariants per service database, Prometheus resource capture, plots and a
@@ -155,6 +162,8 @@ All notable changes are documented here. The format follows
 
 ### Fixed
 
+- Three HIGH vulnerabilities in transitive dependencies of `kafka-clients` (lz4-java 1.11.2,
+  snappy-java 1.1.10.7), fixed by pinning lz4-java 1.11.4 and snappy-java 1.1.10.12.
 - The outbox claim query could take 33.6 s on a 12,000-message backlog (a nested loop chosen on
   empty-table statistics), beyond the 5 s statement timeout, so relays stalled exactly when
   behind. It is now one ordered `DISTINCT ON` pass that locks at most `limit` rows by key (17 ms

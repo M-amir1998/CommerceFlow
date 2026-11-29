@@ -4,18 +4,15 @@ Updated at the end of every milestone. Start a new session by reading this file 
 `PROJECT_STATUS.md`, then run `git status`, `git log --oneline -5` and `git fetch` to compare
 with `origin/main`.
 
-## Immediately next: milestone 15 (Kubernetes and Jenkins hardening)
+## Immediately next: milestone 16 (docs, visual assets and release gate)
 
-Milestone 14 is complete (see `docs/benchmarks/checkout-load.md`). Already written and
-schema-validated, not yet committed: the Helm chart (`deployment/helm`), the kind scripts
-(`deployment/k8s-local`), the hardened `Jenkinsfile` and `scripts/ci-local.sh`.
+Milestone 15 is complete (Helm deployed on kind; CI gates pass locally). Remaining:
 
-1. Run `scripts/ci-local.sh` end to end: secret scan, Trivy jar and image scans, SBOM. Triage
-   every HIGH and CRITICAL finding (fix, or accept in `.trivyignore` with a reason).
-2. Deploy to kind with `deployment/k8s-local/up.sh` (Compose stopped first) and run the demo
-   through the chart. Record pods, memory and the result.
-3. Commit `feat(deployment): add Helm-based deployment` and `ci: enforce backend quality and
-   security gates` separately.
+1. The README rewritten around the real evidence, with a demo animation rendered from a real
+   transcript (`Demo.java showcase`, `docs/assets/render_demo_gif.py`).
+2. Tutorials, interview guide, runbooks and ADRs 0010 to 0013 (written; to be committed).
+3. Release gate: a clean build with every test, scans, the demo, and a final git review. Tag
+   `v0.1.0` only if every gate passes, and record why if not.
 
 ## Known follow-ups
 
@@ -30,6 +27,8 @@ schema-validated, not yet committed: the Helm chart (`deployment/helm`), the kin
 - Find why `docker compose up` from different shells recreates the bind-mounted services
   on Windows (see local-stack.md); consider a Keycloak volume so keys survive recreation.
 - Run the `Jenkinsfile` on a real Jenkins agent. Until then, report only local equivalents.
+- Verify NetworkPolicy enforcement on a CNI with working nftables (a Linux host, Calico or Cilium).
+- Docker Desktop's VM uses cgroup v1: Kubernetes 1.35+ kind nodes do not start there.
 - Add a request-body size limit per service (Tomcat does not cap JSON bodies). The gateway
   enforces 64 KB for public traffic, but the service ports are reachable directly.
 - Consider keyset pagination for large catalogs. Offset paging is bounded by `max-page-number`.

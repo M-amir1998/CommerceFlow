@@ -1,0 +1,3 @@
+# Accepted vulnerability findings for Trivy (used by the Jenkinsfile and scripts/ci-local.sh).
+# Each entry needs: the id, the affected component, why it is accepted, and a review date.
+# Empty means nothing is accepted: every HIGH/CRITICAL finding with a fix is reported.
