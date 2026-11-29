@@ -4,14 +4,15 @@ Event-driven e-commerce microservices platform built with Java 21 and Spring Boo
 learning and portfolio project: the goal is a backend whose transactional correctness, failure
 handling and engineering trade-offs can be explained, reproduced and tested independently.
 
-> **Status: early development (milestone 10 of 16).** Catalog, inventory, order and a simulated
+> **Status: early development (milestone 11 of 16).** Catalog, inventory, order and a simulated
 > payment service run on PostgreSQL. A transactional outbox, idempotent Kafka consumers and DLQs
 > connect them. The checkout saga (reserve, authorize, commit stock, capture, confirm, with
 > compensation and manual review) runs **end to end across the real services**: an automated suite
 > launches the service jars as processes against real Kafka and PostgreSQL. A notification
 > worker records each outcome to a local fake sink. Every HTTP service validates Keycloak tokens
 > itself (tested against the real Keycloak image), and a thin API gateway is the only public
-> entrypoint (route allowlist, edge token check, request ids, limits). Still to come: Redis, the full
+> entrypoint (route allowlist, edge token check, request ids, Redis-backed rate limits). Product
+> reads are cached in Redis with bounded staleness. Still to come: the full
 > Compose stack, observability and benchmarks. [PROJECT_STATUS.md](PROJECT_STATUS.md) lists what is
 > VALIDATED and with which evidence. No benchmarks have been run.
 
@@ -180,7 +181,7 @@ Jenkinsfile                CI pipeline (Jenkins only)
 
 - [Project status](PROJECT_STATUS.md): what is implemented, validated or blocked, with evidence
 - [Implementation plan](docs/development/IMPLEMENTATION_PLAN.md) and [next steps](docs/development/NEXT_STEPS.md)
-- [Architecture overview](docs/architecture/overview.md), [catalog service](docs/architecture/catalog-service.md), [inventory service](docs/architecture/inventory-service.md), [order service](docs/architecture/order-service.md), [payments](docs/architecture/payment-service.md), [checkout saga](docs/architecture/checkout-saga.md), [notifications](docs/architecture/notification-worker.md), [security](docs/architecture/security.md), [gateway](docs/architecture/gateway.md), [caching](docs/architecture/caching.md), [messaging](docs/architecture/messaging.md) and [dependency matrix](docs/architecture/dependency-matrix.md)
+- [Architecture overview](docs/architecture/overview.md), [catalog service](docs/architecture/catalog-service.md), [inventory service](docs/architecture/inventory-service.md), [order service](docs/architecture/order-service.md), [payments](docs/architecture/payment-service.md), [checkout saga](docs/architecture/checkout-saga.md), [notifications](docs/architecture/notification-worker.md), [security](docs/architecture/security.md), [gateway](docs/architecture/gateway.md), [caching](docs/architecture/caching.md), [resilience](docs/architecture/resilience.md), [messaging](docs/architecture/messaging.md) and [dependency matrix](docs/architecture/dependency-matrix.md)
 - [Architecture decision records](docs/adr/)
 - [Jenkins CI](docs/ci/jenkins.md)
 - [Contributing](CONTRIBUTING.md) and [security policy](SECURITY.md)

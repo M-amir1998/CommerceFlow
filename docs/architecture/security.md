@@ -95,4 +95,5 @@ services, and `/internal/**`, `/api/v1/admin/**` and service actuators are not r
   message origin is not authenticated.
 - `internal-service` tokens are not yet issued to a real caller. No service calls the internal
   reservation API; the saga uses Kafka.
-- No rate limiting yet (milestone 10).
+- Rate limits (gateway, Redis) apply to public traffic only. The service ports are not rate
+  limited and must not be exposed.

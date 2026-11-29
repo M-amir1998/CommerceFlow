@@ -70,6 +70,13 @@ server:
     max-http-form-post-size: 64KB
     max-http-request-header-size: 16KB
     connection-timeout: 5s
+    # Explicit bounds (Tomcat's defaults are 200 threads, 8192 connections). 50 threads are far
+    # more than a 5-connection pool can serve; extra requests queue in accept-count, then are refused.
+    threads:
+      max: ${SERVER_MAX_THREADS:50}
+      min-spare: 5
+    accept-count: 50
+    max-connections: 500
 
 commerceflow:
   orders:
@@ -110,6 +117,10 @@ commerceflow:
     base-url: ${CATALOG_BASE_URL:http://127.0.0.1:8081}
     connect-timeout: 1s
     read-timeout: 2s
+    # Bulkhead: lookups beyond this many in flight get 503 at once instead of tying up threads.
+    max-concurrent-calls: ${CATALOG_CLIENT_MAX_CONCURRENT:16}
+    # Circuit breaker: after >= 50% failures over the last 20 calls (at least 10), fail fast.
+    breaker-open-for: 15s
 
 springdoc:
   api-docs:

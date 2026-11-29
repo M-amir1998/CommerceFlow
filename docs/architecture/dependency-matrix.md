@@ -41,8 +41,8 @@ Verified on 2026-11-28/29, Windows 11 Pro, Temurin 21.0.13.1+2, Docker Engine 29
 | kafka-clients / spring-kafka | 4.2.2 / 4.1.3 (managed by Boot) | kafka-clients resolved (contracts tests); spring-kafka planned for milestone 6 |
 | Testcontainers Kafka | 2.0.5 | resolved; `org.testcontainers.kafka.KafkaContainer` |
 | networknt json-schema-validator (not in Boot BOM) | 3.0.9 | resolved (test scope); built on Jackson 3 |
-| Spring Data Redis / Lettuce | 4.1.3 / 7.5.2.RELEASE (managed by Boot) | resolved (product-service cache) |
-| Resilience4j (circuitbreaker, micrometer; via the Spring Cloud BOM) | 2.3.0 | resolved (product-service). Core modules used programmatically: no annotations, no AOP. `resilience4j-micrometer` also brings bulkhead, retry, ratelimiter and timelimiter at runtime. |
+| Spring Data Redis / Lettuce | 4.1.3 / 7.5.2.RELEASE (managed by Boot) | resolved (product-service cache; api-gateway rate limiting, reactive) |
+| Resilience4j (circuitbreaker, bulkhead, micrometer; via the Spring Cloud BOM) | 2.3.0 | resolved (product-service, order-service). Core modules used programmatically: no annotations, no AOP. `resilience4j-micrometer` also brings bulkhead, retry, ratelimiter and timelimiter at runtime. |
 
 ## Container images
 

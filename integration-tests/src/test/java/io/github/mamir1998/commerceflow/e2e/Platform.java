@@ -26,6 +26,7 @@ import java.util.function.Consumer;
 import org.apache.kafka.clients.admin.Admin;
 import org.apache.kafka.clients.admin.AdminClientConfig;
 import org.apache.kafka.clients.admin.NewTopic;
+import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.kafka.KafkaContainer;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
@@ -33,9 +34,9 @@ import org.testcontainers.utility.MountableFile;
 
 /**
  * The whole platform for end-to-end tests: PostgreSQL with every service database (created by the
- * real init script), one Kafka broker with the real topics, a test-only OIDC issuer, and the five
- * service jars plus the gateway running as separate processes. Everything is synthetic and local;
- * tokens are signed with a key generated for this run only.
+ * real init script), one Kafka broker with the real topics, Redis, a test-only OIDC issuer, and the
+ * five service jars plus the gateway running as separate processes. Everything is synthetic and
+ * local; tokens are signed with a key generated for this run only.
  */
 final class Platform implements AutoCloseable {
 
@@ -43,6 +44,7 @@ final class Platform implements AutoCloseable {
 
   final PostgreSQLContainer postgres;
   final KafkaContainer kafka;
+  final GenericContainer<?> redis;
   final WireMockServer issuer;
   private final RSAKey signingKey;
   private final Map<String, ServiceProcess> services = new LinkedHashMap<>();
@@ -50,8 +52,11 @@ final class Platform implements AutoCloseable {
   Platform() throws Exception {
     postgres = postgresWithServiceDatabases();
     kafka = new KafkaContainer(DockerImageName.parse("apache/kafka:4.2.2"));
+    redis =
+        new GenericContainer<>(DockerImageName.parse("redis:8.12.0-alpine")).withExposedPorts(6379);
     postgres.start();
     kafka.start();
+    redis.start();
     createTopics();
 
     signingKey = newKey();
@@ -253,6 +258,9 @@ final class Platform implements AutoCloseable {
     Map<String, String> all = new HashMap<>(env);
     all.put("KAFKA_BOOTSTRAP_SERVERS", kafka.getBootstrapServers());
     all.put("OIDC_ISSUER_URI", issuerUri());
+    // Product cache and gateway rate limits; the other services ignore it.
+    all.put("REDIS_HOST", redis.getHost());
+    all.put("REDIS_PORT", Integer.toString(redis.getMappedPort(6379)));
     services.put(name, ServiceProcess.launch(name, module, ports.get(name), all));
   }
 
@@ -262,6 +270,7 @@ final class Platform implements AutoCloseable {
     if (issuer != null) {
       issuer.stop();
     }
+    redis.stop();
     kafka.stop();
     postgres.stop();
   }

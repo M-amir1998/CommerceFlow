@@ -15,7 +15,7 @@
   <name>CommerceFlow :: API Gateway</name>
   <description>
     Public entrypoint: allowlisted routes to the catalog and order APIs, JWT check at the edge,
-    request ids, size limits and timeouts. Services still validate every token themselves.
+    request ids, size limits, timeouts and Redis-backed rate limits. Services still validate every token themselves.
   </description>
 
   <dependencies>
@@ -31,6 +31,11 @@
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-actuator</artifactId>
     </dependency>
+    <!-- Distributed rate limiting: token buckets in Redis, shared by every gateway replica. -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-data-redis-reactive</artifactId>
+    </dependency>
 
     <dependency>
       <groupId>org.springframework.boot</groupId>
@@ -40,6 +45,16 @@
     <dependency>
       <groupId>org.wiremock</groupId>
       <artifactId>wiremock-standalone</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-testcontainers</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.testcontainers</groupId>
+      <artifactId>testcontainers-junit-jupiter</artifactId>
       <scope>test</scope>
     </dependency>
     <dependency>

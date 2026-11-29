@@ -8,6 +8,17 @@ All notable changes are documented here. The format follows
 
 ### Added
 
+- Gateway rate limiting: Redis token buckets updated atomically by a Lua script on the Redis
+  clock, so all replicas share one limit. Order writes are limited per token subject and fail
+  closed (503) without Redis. Order and catalog reads fail open, and every decision is counted.
+  Over the limit: 429 problem+json with `Retry-After`. Keys hold hashes, never raw ids or IPs.
+- Order service: circuit breaker and bulkhead (Resilience4j core API) around the catalog price
+  lookup, with logged and metered state transitions. Still no retries. Rejections are the
+  existing 503 `CATALOG_UNAVAILABLE`, and no order is created.
+- Explicit bounds: Tomcat 50 threads, accept-count 50 and 500 connections in every HTTP service.
+  The gateway's upstream pool is FIXED at 200 connections with a 2 s acquire timeout.
+- Measured cache vs database comparison (`docs/benchmarks/cache-latency.md`) and a resilience
+  overview with the dependency failure matrix and every bound (`docs/architecture/resilience.md`).
 - Product read cache (see `docs/architecture/caching.md`): Redis 8.12
   cache-aside for `GET /api/v1/products/{id}` with versioned keys, a 30 s TTL, eviction after
   commit and a Resilience4j circuit breaker. On Redis failure, reads go to PostgreSQL. The

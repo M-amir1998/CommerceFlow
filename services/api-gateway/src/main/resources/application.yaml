@@ -10,6 +10,15 @@ spring:
           issuer-uri: ${OIDC_ISSUER_URI:http://127.0.0.1:8180/realms/commerceflow}
           audiences: ${OIDC_AUDIENCE:commerceflow-api}
 
+  data:
+    redis:
+      # Rate-limit buckets. Short timeouts; the filter adds its own deadline on top.
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      timeout: 200ms
+      connect-timeout: 200ms
+
   cloud:
     gateway:
       server:
@@ -17,6 +26,14 @@ spring:
           httpclient:
             connect-timeout: ${GATEWAY_CONNECT_TIMEOUT_MS:2000}
             response-timeout: ${GATEWAY_RESPONSE_TIMEOUT:10s}
+            # Bounded upstream pool (the default ELASTIC pool has no fixed upper bound). When all
+            # connections are busy, a request waits at most acquire-timeout, then fails like an
+            # upstream timeout (504).
+            pool:
+              type: FIXED
+              max-connections: ${GATEWAY_UPSTREAM_MAX_CONNECTIONS:200}
+              acquire-timeout: 2000
+              max-idle-time: 30s
           default-filters:
             # Bearer tokens only: browser cookies are never forwarded to the services.
             - RemoveRequestHeader=Cookie
@@ -37,6 +54,26 @@ spring:
                 - Path=/api/v1/orders,/api/v1/orders/*
                 - Method=GET,POST
 
+commerceflow:
+  gateway:
+    rate-limit:
+      enabled: ${GATEWAY_RATE_LIMIT_ENABLED:true}
+      redis-timeout: 200ms
+      # Token buckets: capacity = burst, refill-per-second = sustained rate.
+      catalog-read:
+        capacity: ${GATEWAY_RL_CATALOG_CAPACITY:60}
+        refill-per-second: ${GATEWAY_RL_CATALOG_RATE:30}
+        fail-open: true
+      order-read:
+        capacity: ${GATEWAY_RL_ORDER_READ_CAPACITY:60}
+        refill-per-second: ${GATEWAY_RL_ORDER_READ_RATE:20}
+        fail-open: true
+      order-write:
+        capacity: ${GATEWAY_RL_ORDER_WRITE_CAPACITY:10}
+        refill-per-second: ${GATEWAY_RL_ORDER_WRITE_RATE:1}
+        # Fail closed: no unlimited order bursts while the limiter is down.
+        fail-open: false
+
 server:
   address: ${SERVER_ADDRESS:127.0.0.1}
   port: ${SERVER_PORT:8080}
@@ -47,6 +84,11 @@ server:
     include-message: never
 
 management:
+  health:
+    redis:
+      # The gateway keeps serving reads without Redis; decisions are visible in
+      # gateway.ratelimit.decisions instead of flipping health.
+      enabled: false
   endpoints:
     web:
       exposure:

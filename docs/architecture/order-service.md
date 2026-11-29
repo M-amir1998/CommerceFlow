@@ -36,7 +36,10 @@ sequenceDiagram
   order is created.
 - **Catalog down or slow** gives 503 `CATALOG_UNAVAILABLE` within the timeout budget (at most
   1 s connect plus 2 s read). No order is created and the key is not consumed. The catalog call is
-  not retried internally, because the client's request is itself safely retryable.
+  not retried internally, because the client's request is itself safely retryable. A circuit
+  breaker fails lookups fast once the catalog keeps failing, and a bulkhead caps concurrent
+  lookups at 16, so a slow catalog cannot occupy every request thread. Both answer with the same
+  503 (see [resilience.md](resilience.md)).
 - **Atomicity:** the order and its `OrderPlaced` outbox message commit together or not at all.
   Publishing to Kafka (milestone 6) can therefore never miss an order, or announce one that was
   rolled back.

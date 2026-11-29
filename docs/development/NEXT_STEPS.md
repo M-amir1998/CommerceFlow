@@ -4,25 +4,27 @@ Updated at the end of every milestone. Start a new session by reading this file 
 `PROJECT_STATUS.md`, then run `git status`, `git log --oneline -5` and `git fetch` to compare
 with `origin/main`.
 
-## Immediately next: milestone 10 (Redis and resilience)
+## Immediately next: milestone 11 (Compose stack and profiles)
 
-Milestone 9 is complete: the notification worker, Keycloak with OIDC in every service, and the
-API gateway (see `docs/architecture/gateway.md`).
+Milestone 10 is complete (see `docs/architecture/caching.md`, `docs/architecture/resilience.md`
+and `docs/benchmarks/cache-latency.md`).
 
-1. **Product read cache** (product-service): cache-aside in Redis for `GET /api/v1/products/{id}`
-   only, with namespaced and versioned keys, a TTL, eviction after commit and a circuit breaker.
-   On Redis failure, reads go to PostgreSQL. The price lookup used by the order service never
-   reads the cache. Tests cover staleness after a failed eviction and outage behavior.
-2. **Gateway rate limiting**: a Redis token bucket (Lua, atomic), keyed by token subject for
-   order writes and by client address for catalog reads. Order writes fail closed (503) when
-   Redis is unavailable; catalog reads fail open, with a counter. Responses are 429
-   problem+json with `Retry-After`.
-3. **Order service to catalog**: a Resilience4j circuit breaker and bulkhead around the price
-   lookup, with observable state transitions. Still no retries (see `HttpCatalogClient`). The
-   503 response creates no order.
-4. Explicit bounds in every service (Tomcat threads, pools, consumer concurrency), documented in
-   one table.
-5. A measured baseline vs cache comparison (synthetic, local, with the method stated).
+1. One multi-stage Dockerfile pattern for the six Spring Boot services: Temurin 21 JRE base,
+   pinned by digest, non-root user, layered jar, no build credentials. The JVM is container-aware
+   (`MaxRAMPercentage`, explicit memory limits with headroom). Add a strict `.dockerignore`.
+2. Compose profiles following the spec: `core` (business services, PostgreSQL, Kafka; tokens
+   from Keycloak), `demo` (everything: gateway, Keycloak, Redis, notification worker) and
+   `observe` (milestone 12). Health-checked startup with `depends_on: condition:
+   service_healthy`, not sleeps. Only the gateway, and the infrastructure needed for
+   development, are published, all on loopback.
+3. A Kafka listener that works inside the Compose network and from the host.
+4. `scripts/demo.sh` and `scripts/demo.ps1`: start the stack, create fixtures through the admin
+   API, get a client-credentials token without printing it, place an order through the gateway,
+   poll until it is terminal, and show stock, payment and notification state. They stop the
+   stack only when asked.
+5. `scripts/reset`: a dry run by default, and it deletes volumes only after explicit
+   confirmation. It touches only `commerceflow_*` volumes, never others.
+6. Run the real stack, record memory per container, and report anything unverified.
 
 ## Known follow-ups
 

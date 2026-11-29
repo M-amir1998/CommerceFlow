@@ -1,7 +1,7 @@
 # Caching and Redis
 
 Redis 8.12 (`compose.yaml`, pinned digest) is used for two things only: a read cache for single
-products, and (milestone 10, part 2) the gateway's rate-limit buckets. It is **never a source of truth**. It has no
+products, and the gateway's rate-limit buckets ([gateway.md](gateway.md#rate-limiting-redis-token-buckets)). It is **never a source of truth**. It has no
 persistence (`--save ""`, no AOF), every key has a TTL, and losing all of Redis loses no data.
 Orders, stock and payments never touch it.
 
@@ -64,7 +64,7 @@ The cache can serve old data. The cases are:
 | `catalog.cache.evictions` | `result` = `ok` or `error` |
 | `resilience4j.circuitbreaker.state`, `resilience4j.circuitbreaker.calls` | `name=catalog-cache` |
 
-Breaker state transitions are logged at WARN (`Catalog cache circuit breaker: CLOSED_TO_OPEN`).
+Breaker state transitions are logged at WARN (`Catalog cache circuit breaker: State transition from CLOSED to OPEN`).
 
 ### Evidence
 

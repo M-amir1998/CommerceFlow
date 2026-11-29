@@ -353,6 +353,8 @@ class CheckoutEndToEndIT {
             HttpResponse.BodyHandlers.ofString());
     assertThat(placed.statusCode()).as(placed.body()).isEqualTo(202);
     assertThat(placed.headers().firstValue("X-Request-Id")).hasValue("e2e-gateway-check");
+    // The order-write bucket in Redis was consulted (capacity 10, so 9 tokens are left).
+    assertThat(placed.headers().firstValue("X-RateLimit-Remaining")).hasValue("9");
     String orderId = JSON.readTree(placed.body()).get("id").asString();
 
     String[] state = new String[1];
