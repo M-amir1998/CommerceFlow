@@ -1,0 +1,2 @@
+# Test classpath only; merged with the main application.yaml.
+NOTIFICATIONS_DB_PASSWORD: synthetic-test-placeholder

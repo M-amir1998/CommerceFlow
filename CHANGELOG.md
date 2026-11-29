@@ -8,6 +8,12 @@ All notable changes are documented here. The format follows
 
 ### Added
 
+- Notification worker (`services/notification-worker`, port 8085, own `notifications`
+  database): consumes `order.events`, records one notification per order and outcome
+  (confirmed, failed, needs review) with an inbox and a unique business key, and delivers
+  at-least-once to a local fake sink (log line) with leases, backoff and FAILED after max
+  attempts. Recipients are synthetic `example.invalid` addresses, enforced by a CHECK
+  constraint. Read-only operator API. Added to the end-to-end suite.
 - `integration-tests` module: a cross-service end-to-end suite that launches the product,
   inventory, payment and order jars as processes against Testcontainers PostgreSQL and Kafka,
   with a test-only OIDC issuer (WireMock JWKS, per-run RSA key). 7 scenarios, including

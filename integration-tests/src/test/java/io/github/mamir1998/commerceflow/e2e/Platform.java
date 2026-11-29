@@ -40,7 +40,7 @@ import org.testcontainers.utility.MountableFile;
 
 /**
  * The whole platform for end-to-end tests: PostgreSQL with every service database (created by the
- * real init script), one Kafka broker with the real topics, a test-only OIDC issuer, and the four
+ * real init script), one Kafka broker with the real topics, a test-only OIDC issuer, and the five
  * service jars running as separate processes. Everything is synthetic and local; tokens are signed
  * with a key generated for this run only.
  */
@@ -69,6 +69,7 @@ final class Platform implements AutoCloseable {
             .withEnv("INVENTORY_DB_PASSWORD", "synthetic-inventory")
             .withEnv("ORDERS_DB_PASSWORD", "synthetic-orders")
             .withEnv("PAYMENTS_DB_PASSWORD", "synthetic-payments")
+            .withEnv("NOTIFICATIONS_DB_PASSWORD", "synthetic-notifications")
             .withCopyFileToContainer(
                 MountableFile.forHostPath(
                     REPO.resolve(
@@ -102,7 +103,7 @@ final class Platform implements AutoCloseable {
                     .withHeader("Content-Type", "application/json")
                     .withBody(new JWKSet(signingKey.toPublicJWK()).toString())));
 
-    for (String service : List.of("product", "inventory", "payment", "order")) {
+    for (String service : List.of("product", "inventory", "payment", "order", "notification")) {
       ports.put(service, freePort());
     }
     start(
@@ -143,6 +144,14 @@ final class Platform implements AutoCloseable {
             base("product"),
             "OIDC_ISSUER_URI",
             issuerUri));
+    start(
+        "notification",
+        "notification-worker",
+        Map.of(
+            "NOTIFICATIONS_DB_URL",
+            jdbc("notifications"),
+            "NOTIFICATIONS_DB_PASSWORD",
+            "synthetic-notifications"));
     for (String service : ports.keySet()) {
       awaitReady(service);
     }

@@ -164,6 +164,32 @@ class CheckoutEndToEndIT {
     return entries;
   }
 
+  /** Notifications recorded and delivered for an order, as "KIND:STATUS", once delivery settled. */
+  private static List<String> notificationsOf(String orderId) {
+    List<String> entries = new ArrayList<>();
+    await()
+        .atMost(Duration.ofSeconds(30))
+        .pollInterval(Duration.ofMillis(250))
+        .until(
+            () -> {
+              entries.clear();
+              call(
+                      "GET",
+                      platform.base("notification")
+                          + "/api/v1/admin/notifications?orderId="
+                          + orderId,
+                      null,
+                      null,
+                      null,
+                      200)
+                  .forEach(
+                      n ->
+                          entries.add(n.get("kind").asString() + ":" + n.get("status").asString()));
+              return !entries.isEmpty() && entries.stream().allMatch(e -> e.endsWith(":SENT"));
+            });
+    return entries;
+  }
+
   // ---- scenarios ------------------------------------------------------------------------------
 
   @Test
@@ -175,6 +201,7 @@ class CheckoutEndToEndIT {
     assertThat(s.get("onHand").asInt()).isEqualTo(8);
     assertThat(s.get("reserved").asInt()).isZero();
     assertThat(ledger(orderId)).containsExactly("AUTHORIZED:2598", "CAPTURED:2598");
+    assertThat(notificationsOf(orderId)).containsExactly("ORDER_CONFIRMED:SENT");
   }
 
   @Test
@@ -184,6 +211,7 @@ class CheckoutEndToEndIT {
     assertThat(awaitTerminal("bob", orderId)).isEqualTo("FAILED");
     assertThat(stock("E2E-SCARCE").get("reserved").asInt()).isZero();
     assertThat(ledger(orderId)).isEmpty();
+    assertThat(notificationsOf(orderId)).containsExactly("ORDER_FAILED:SENT");
   }
 
   @Test
@@ -213,6 +241,7 @@ class CheckoutEndToEndIT {
 
     assertThat(awaitTerminal("erin", orderId)).isEqualTo("MANUAL_REVIEW");
     assertThat(ledger(orderId)).isEmpty();
+    assertThat(notificationsOf(orderId)).containsExactly("ORDER_NEEDS_REVIEW:SENT");
   }
 
   @Test

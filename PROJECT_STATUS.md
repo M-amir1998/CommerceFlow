@@ -8,7 +8,7 @@ working, with evidence), **BLOCKED** (cannot run; prerequisite named), **PLANNED
 | Repository | https://github.com/M-amir1998/CommerceFlow |
 | Version | 0.1.0-SNAPSHOT (no release tagged) |
 | Branch | `main` |
-| Current milestone | 8 complete (including the cross-service end-to-end run); next is 9 (notifications, Keycloak, gateway) |
+| Current milestone | 9 (notifications, Keycloak, gateway): part 1 (notification worker) done; part 2 (Keycloak and OIDC) next |
 | Last verified remote SHA | see the Git verification log below |
 | Tested OS | Windows 11 Pro 10.0.26300, Git Bash and Windows PowerShell 5.1 |
 | Hardware | 12 logical CPUs, 15.6 GiB RAM, about 70 GiB free disk |
@@ -28,7 +28,7 @@ working, with evidence), **BLOCKED** (cannot run; prerequisite named), **PLANNED
 | 6 | Outbox and inbox | VALIDATED (local) | `OutboxRelayIT` (6), `OrderPublishingIT` (1), `InventoryCommandHandlerIT` (7), `InventoryMessagingIT` (4, real broker), `FailureClassificationTest` (2) |
 | 7 | Simulated payment | VALIDATED (local) | payment-service: 12 unit + 15 integration tests (`PaymentProcessorIT` 14 against real PostgreSQL, `PaymentMessagingIT` 1 on a real broker), 0 failures; SpotBugs 0 |
 | 8 | Saga orchestration | VALIDATED (local) | In-service: 16 unit + 15 integration tests. **Cross-service:** `CheckoutEndToEndIT` 7/7 with 4 service processes, real Kafka and PostgreSQL and a test-only token issuer (60 s) |
-| 9 | Notifications, auth, gateway | PLANNED | |
+| 9 | Notifications, auth, gateway | IN PROGRESS | Part 1 VALIDATED: notification-worker 10 unit + 8 integration tests; end to end, confirmed, failed and review orders each produce one SENT notification. Keycloak and gateway PLANNED (parts 2-3) |
 | 10 | Redis and resilience | PLANNED | |
 | 11 | Compose and profiles | PLANNED | |
 | 12 | Observability | PLANNED | |
@@ -72,7 +72,8 @@ working, with evidence), **BLOCKED** (cannot run; prerequisite named), **PLANNED
 | Simulated payment: three-phase processing, provider idempotency by operation id, append-only ledger, money guards, reconciliation of crashes and ambiguous timeouts, one-time escalation | VALIDATED | `PaymentProcessorIT` (14), `PaymentRulesTest` (5), `PaymentMessagingIT` (1) |
 | Checkout saga: atomic start, guarded transitions, compensation (release; void; reverse+void), MANUAL_REVIEW for unknown outcomes or failed compensation, persisted deadlines, audited operator retry | VALIDATED (in-service and end to end) | `SagaCoordinatorIT` (13), saga unit tests (16), `SagaAdminApiIT` (2), `CheckoutEndToEndIT` (7) |
 | End-to-end checkout across separate service processes | VALIDATED (local) | `CheckoutEndToEndIT`: happy path, insufficient stock, decline, capture rejected, unknown outcome, duplicate POST and cross-customer denial, 20 buyers for 5 units |
-| Notification service; Redis; Keycloak | PLANNED | |
+| Notification worker: inbox plus unique business key (one notification per order and kind), at-least-once delivery to a fake sink with leases, backoff and FAILED after max attempts, synthetic `example.invalid` recipients (DB CHECK), DLQ | VALIDATED | `NotificationServiceIT` (7), `NotificationMessagingIT` (1, real broker), `RecipientsTest` (3), `CheckoutEndToEndIT` |
+| Redis; Keycloak | PLANNED | |
 | Integration tests (Testcontainers) | VALIDATED | Docker Desktop started 2026-11-28; 14 ITs pass |
 | Jenkins pipeline | IMPLEMENTED, not executed | No Jenkins controller available. Local equivalents ran (see below). |
 | Compose, Helm, images | PLANNED | |
@@ -95,7 +96,9 @@ working, with evidence), **BLOCKED** (cannot run; prerequisite named), **PLANNED
 | Integration, Testcontainers PostgreSQL and Kafka (order-service) | 33 | 0 | 0 |
 | Unit + ArchUnit (payment-service) | 12 | 0 | 0 | `./mvnw -pl services/payment-service verify` |
 | Integration, Testcontainers PostgreSQL and Kafka (payment-service) | 17 | 0 | 0 | `./mvnw -Pintegration -pl services/payment-service verify` |
-| End to end, 4 service processes plus PostgreSQL, Kafka and a test issuer (integration-tests) | 7 | 0 | 0 | `./mvnw -Pintegration verify` | `./mvnw -Pintegration -pl services/order-service verify` |
+| Unit (notification-worker) | 10 | 0 | 0 | `./mvnw -pl services/notification-worker test` |
+| Integration, Testcontainers PostgreSQL and Kafka (notification-worker) | 8 | 0 | 0 | `./mvnw -Pintegration -pl services/notification-worker verify` |
+| End to end, 5 service processes plus PostgreSQL, Kafka and a test issuer (integration-tests) | 7 | 0 | 0 | `./mvnw -Pintegration verify` | `./mvnw -Pintegration -pl services/order-service verify` |
 
 Coverage (product-service, unit + integration, JaCoCo): 96.0% of lines (453/472) and 79.4% of
 branches (104/131). Reported but not gated until a baseline exists across business modules.
@@ -176,7 +179,8 @@ branches (104/131). Reported but not gated until a baseline exists across busine
 | 7 | `836c736` feat(payments): add idempotent simulated payment lifecycle | yes | yes | `836c736` = `origin/main` |
 | 8a | `357652b` feat(checkout): orchestrate durable order saga | yes | yes | `357652b` = `origin/main` |
 | 8b | `c904578` feat(checkout): add compensation and reconciliation | yes | yes | `c904578` = `origin/main` |
-| 8c | see `git log` (subject `test(checkout): verify checkout end to end across services`) | pending | pending | pending |
+| 8c | `c9b3f08` test(checkout): verify checkout end to end across services | yes | yes | `c9b3f08` = `origin/main` |
+| 9a | see `git log` (subject `feat(notifications): add idempotent confirmation worker`) | pending | pending | pending |
 
 ## Blockers
 

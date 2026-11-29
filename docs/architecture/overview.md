@@ -12,7 +12,7 @@
 | Order service | Orders, price snapshots, idempotency records, saga state | Product (HTTP price lookup), Kafka |
 | Inventory service | Stock on hand, reservations, commit/release/reversal | Own DB, Kafka |
 | Payment service | Payment operations, append-only ledger, simulated provider | Own DB, Kafka |
-| Notification worker | Notification records written to a local fake sink | Own DB, Kafka |
+| Notification worker | Notification records written to a local fake sink ([details](notification-worker.md)) | Own DB, Kafka |
 | Keycloak | Users, roles, OIDC clients (versioned realm import) | Issues tokens |
 
 Rules that hold for every service:

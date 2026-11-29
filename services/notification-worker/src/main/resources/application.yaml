@@ -1,0 +1,107 @@
+spring:
+  application:
+    name: notification-worker
+
+  datasource:
+    url: ${NOTIFICATIONS_DB_URL:jdbc:postgresql://127.0.0.1:5432/notifications}
+    username: ${NOTIFICATIONS_DB_USER:notifications_app}
+    # No default: the service must not start with a guessed password (RequiredSettingsCheck).
+    password: ${NOTIFICATIONS_DB_PASSWORD}
+    hikari:
+      maximum-pool-size: ${NOTIFICATIONS_DB_POOL_SIZE:5}
+      minimum-idle: 1
+      connection-timeout: 3000
+      max-lifetime: 1800000
+      data-source-properties:
+        # Server-side guards: bounded statements, lock waits and idle transactions.
+        options: "-c statement_timeout=5000 -c lock_timeout=2000 -c idle_in_transaction_session_timeout=10000"
+
+  flyway:
+    locations: classpath:db/migration
+
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: true
+
+  mvc:
+    problemdetails:
+      enabled: true
+
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:127.0.0.1:9092}
+    producer:
+      acks: all
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.ByteArraySerializer
+      properties:
+        enable.idempotence: true
+        max.block.ms: 5000
+        request.timeout.ms: 5000
+        delivery.timeout.ms: 15000
+        linger.ms: 5
+    consumer:
+      # Offsets are committed by the listener after the database transaction commits.
+      enable-auto-commit: false
+      auto-offset-reset: earliest
+      isolation-level: read_committed
+      max-poll-records: 50
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.ByteArrayDeserializer
+    listener:
+      ack-mode: manual_immediate
+      # One consumer thread: partitions are processed in order, bounded memory and connections.
+      concurrency: 1
+
+server:
+  address: ${SERVER_ADDRESS:127.0.0.1}
+  port: ${SERVER_PORT:8085}
+  shutdown: graceful
+  error:
+    include-stacktrace: never
+    include-message: never
+  tomcat:
+    max-swallow-size: 64KB
+    max-http-form-post-size: 64KB
+    max-http-request-header-size: 16KB
+    connection-timeout: 5s
+
+commerceflow:
+  notifications:
+    consumer-enabled: ${NOTIFICATIONS_CONSUMER_ENABLED:true}
+    consumer-group: notification-worker
+    delivery-enabled: ${NOTIFICATIONS_DELIVERY_ENABLED:true}
+    delivery-interval: PT1S
+    delivery-batch: 50
+    lease: PT30S
+    max-attempts: 5
+    backoff-base: PT1S
+    backoff-max: PT60S
+
+  # This worker publishes nothing; the relay is off and the outbox table stays empty.
+  outbox:
+    relay-enabled: false
+    poll-interval: PT0.5S
+    batch-size: 100
+    lease: PT60S
+    send-timeout: PT20S
+    backoff-base: PT0.5S
+    backoff-max: PT30S
+    published-retention: P7D
+  inbox:
+    retention: P7D
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  writer-with-order-by-keys: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never

@@ -4,21 +4,19 @@ Updated at the end of every milestone. Start a new session by reading this file 
 `PROJECT_STATUS.md`, then run `git status`, `git log --oneline -5` and `git fetch` to compare
 with `origin/main`.
 
-## Immediately next: milestone 9 (notifications, Keycloak, gateway)
+## Immediately next: milestone 9, parts 2-3 (Keycloak, gateway)
 
-1. `services/notification-worker`: consumes `order.events` (OrderConfirmed, OrderFailed,
-   OrderNeedsReview), keeps a `notification` table with a unique constraint on the business
-   notification id, uses a local fake sink (a log line or a table with a synthetic address
-   derived from the customer ref), and has its own inbox, retries and DLQ. A failing sink never
-   affects orders.
-2. Keycloak: a versioned realm import under `deployment/keycloak/` (realm `commerceflow`, roles
+Part 1 (notification worker) is done; see `docs/architecture/notification-worker.md`.
+
+1. Keycloak: a versioned realm import under `deployment/keycloak/` (realm `commerceflow`, roles
    customer, catalog-admin, inventory-admin, operations-admin; a public client with PKCE for
    humans; a confidential client with client credentials for tests; audience `commerceflow-api`).
    Pin the image and add it to Compose.
-3. Resource-server security for product and inventory admin routes (catalog-admin,
-   inventory-admin), and for internal routes (service identity or not exposed). Add negative
-   tests.
-4. Gateway (Spring Cloud Gateway, server-webflux, release train 2025.1.5): routes for the catalog
+2. Resource-server security for product and inventory admin routes (catalog-admin,
+   inventory-admin), payment and notification admin routes (operations-admin), and internal
+   routes (service identity or not exposed). Add negative tests. The end-to-end suite then uses
+   role tokens for setup calls.
+3. Gateway (Spring Cloud Gateway, server-webflux, release train 2025.1.5): routes for the catalog
    and order APIs only (no `/internal`, no `/admin` or actuator exposure by default), JWT
    validation, request ids, size limits, timeouts and error mapping.
 

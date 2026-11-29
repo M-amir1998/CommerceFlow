@@ -1,0 +1,16 @@
+# Integration-test profile: tests drive the service directly.
+spring:
+  datasource:
+    hikari:
+      maximum-pool-size: 10
+
+commerceflow:
+  notifications:
+    consumer-enabled: false
+    delivery-enabled: false
+    max-attempts: 3
+
+logging:
+  level:
+    org.testcontainers: WARN
+    com.github.dockerjava: WARN
