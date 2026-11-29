@@ -180,7 +180,7 @@ Jenkinsfile                CI pipeline (Jenkins only)
 
 - [Project status](PROJECT_STATUS.md): what is implemented, validated or blocked, with evidence
 - [Implementation plan](docs/development/IMPLEMENTATION_PLAN.md) and [next steps](docs/development/NEXT_STEPS.md)
-- [Architecture overview](docs/architecture/overview.md), [catalog service](docs/architecture/catalog-service.md), [inventory service](docs/architecture/inventory-service.md), [order service](docs/architecture/order-service.md), [payments](docs/architecture/payment-service.md), [checkout saga](docs/architecture/checkout-saga.md), [notifications](docs/architecture/notification-worker.md), [security](docs/architecture/security.md), [gateway](docs/architecture/gateway.md), [messaging](docs/architecture/messaging.md) and [dependency matrix](docs/architecture/dependency-matrix.md)
+- [Architecture overview](docs/architecture/overview.md), [catalog service](docs/architecture/catalog-service.md), [inventory service](docs/architecture/inventory-service.md), [order service](docs/architecture/order-service.md), [payments](docs/architecture/payment-service.md), [checkout saga](docs/architecture/checkout-saga.md), [notifications](docs/architecture/notification-worker.md), [security](docs/architecture/security.md), [gateway](docs/architecture/gateway.md), [caching](docs/architecture/caching.md), [messaging](docs/architecture/messaging.md) and [dependency matrix](docs/architecture/dependency-matrix.md)
 - [Architecture decision records](docs/adr/)
 - [Jenkins CI](docs/ci/jenkins.md)
 - [Contributing](CONTRIBUTING.md) and [security policy](SECURITY.md)

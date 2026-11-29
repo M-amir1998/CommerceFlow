@@ -17,8 +17,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import io.github.mamir1998.commerceflow.product.application.CachedProductReader;
 import io.github.mamir1998.commerceflow.product.application.CatalogProperties;
 import io.github.mamir1998.commerceflow.product.application.DuplicateSkuException;
+import io.github.mamir1998.commerceflow.product.application.ProductCache;
 import io.github.mamir1998.commerceflow.product.application.ProductCatalogService;
 import io.github.mamir1998.commerceflow.product.application.ProductNotFoundException;
 import io.github.mamir1998.commerceflow.product.application.StaleVersionException;
@@ -61,6 +63,12 @@ class ProductWebTest {
     @Bean
     CatalogProperties catalogProperties() {
       return new CatalogProperties("EUR", 20, 100, 1000);
+    }
+
+    /** The real reader without a cache, delegating to the mocked service. */
+    @Bean
+    CachedProductReader cachedProductReader(ProductCatalogService catalog) {
+      return new CachedProductReader(catalog, ProductCache.NONE);
     }
   }
 

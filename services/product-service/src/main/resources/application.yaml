@@ -37,6 +37,16 @@ spring:
   flyway:
     locations: classpath:db/migration
 
+  data:
+    redis:
+      # Optional read cache. Short timeouts: a slow Redis must cost little, then the circuit
+      # breaker skips it entirely (see docs/architecture/caching.md).
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      timeout: 250ms
+      connect-timeout: 250ms
+
   jackson:
     deserialization:
       # Reject unknown JSON fields (protects against mass assignment and client typos).
@@ -66,6 +76,11 @@ commerceflow:
     default-page-size: 20
     max-page-size: 100
     max-page-number: 10000
+    cache:
+      enabled: ${CATALOG_CACHE_ENABLED:true}
+      # Upper bound on staleness, including after a failed eviction.
+      ttl: ${CATALOG_CACHE_TTL:30s}
+      breaker-open-for: 10s
 
 springdoc:
   api-docs:
@@ -77,6 +92,10 @@ management:
     web:
       exposure:
         include: health,info
+  health:
+    redis:
+      # Redis is an optional cache here; an outage must not mark the service down.
+      enabled: false
   endpoint:
     health:
       probes:

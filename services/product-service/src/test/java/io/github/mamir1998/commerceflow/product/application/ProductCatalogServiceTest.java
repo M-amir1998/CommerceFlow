@@ -12,6 +12,8 @@ import io.github.mamir1998.commerceflow.product.domain.ProductStatus;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.BeforeEach;
@@ -24,13 +26,32 @@ class ProductCatalogServiceTest {
 
   private InMemoryProductStore store;
   private ProductCatalogService service;
+  private final List<Object> events = new ArrayList<>();
 
   @BeforeEach
   void setUp() {
     store = new InMemoryProductStore();
     AtomicLong sequence = new AtomicLong();
     IdGenerator ids = () -> new UUID(0, sequence.incrementAndGet());
-    service = new ProductCatalogService(store, PROPERTIES, Clock.fixed(NOW, ZoneOffset.UTC), ids);
+    events.clear();
+    service =
+        new ProductCatalogService(
+            store, PROPERTIES, Clock.fixed(NOW, ZoneOffset.UTC), ids, events::add);
+  }
+
+  @Test
+  void onlyRealChangesPublishProductChanged() {
+    Product mug = createMug();
+    assertThat(events).as("a new product has no cache entry to evict").isEmpty();
+
+    Product renamed =
+        service.update(mug.id(), mug.version(), new UpdateProduct("Red mug", 1299, "EUR"));
+    Product inactive = service.deactivate(mug.id(), renamed.version());
+    service.deactivate(mug.id(), inactive.version());
+
+    assertThat(events)
+        .as("rename and first deactivation; the repeated deactivation changes nothing")
+        .containsExactly(new ProductChanged(mug.id()), new ProductChanged(mug.id()));
   }
 
   private Product createMug() {

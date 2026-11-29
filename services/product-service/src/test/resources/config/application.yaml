@@ -2,5 +2,6 @@
 # main classpath:/application.yaml (it does not replace it), so this adds one value for every
 # test context: a synthetic password that satisfies RequiredSettingsCheck. Integration tests get
 # real connection details from Testcontainers (@ServiceConnection); web-slice tests have no
-# datasource at all.
+# datasource at all. The Redis cache is off by default in tests; ProductCacheIT turns it on.
 CATALOG_DB_PASSWORD: synthetic-test-placeholder
+CATALOG_CACHE_ENABLED: "false"

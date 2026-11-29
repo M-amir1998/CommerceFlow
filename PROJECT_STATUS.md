@@ -8,7 +8,7 @@ working, with evidence), **BLOCKED** (cannot run; prerequisite named), **PLANNED
 | Repository | https://github.com/M-amir1998/CommerceFlow |
 | Version | 0.1.0-SNAPSHOT (no release tagged) |
 | Branch | `main` |
-| Current milestone | 10 (Redis and resilience) next; milestone 9 complete |
+| Current milestone | 10 (Redis and resilience): part 1 done (product read cache); next: gateway rate limiting, catalog-client circuit breaker, bounds table, measurements |
 | Last verified remote SHA | see the Git verification log below |
 | Tested OS | Windows 11 Pro 10.0.26300, Git Bash and Windows PowerShell 5.1 |
 | Hardware | 12 logical CPUs, 15.6 GiB RAM, about 70 GiB free disk |
@@ -29,7 +29,7 @@ working, with evidence), **BLOCKED** (cannot run; prerequisite named), **PLANNED
 | 7 | Simulated payment | VALIDATED (local) | payment-service: 12 unit + 15 integration tests (`PaymentProcessorIT` 14 against real PostgreSQL, `PaymentMessagingIT` 1 on a real broker), 0 failures; SpotBugs 0 |
 | 8 | Saga orchestration | VALIDATED (local) | In-service: 16 unit + 15 integration tests. **Cross-service:** `CheckoutEndToEndIT` 7/7 with 4 service processes, real Kafka and PostgreSQL and a test-only token issuer (60 s) |
 | 9 | Notifications, auth, gateway | VALIDATED (local) | Part 1 VALIDATED: notification-worker 10 unit + 8 integration tests; end to end, confirmed, failed and review orders each produce one SENT notification. Part 2 VALIDATED: per-service security ITs, forged-token end-to-end scenario, `KeycloakRealmIT` on the real Keycloak 26.8.2 image. Part 3 VALIDATED: `GatewayIT` (7) and a checkout driven only through the gateway in `CheckoutEndToEndIT` (9/9, 6 processes) |
-| 10 | Redis and resilience | PLANNED | |
+| 10 | Redis and resilience | IN PROGRESS | Part 1 VALIDATED: product cache-aside with eviction after commit and a circuit breaker; `ProductCacheIT` (5) on real Redis 8.12 and PostgreSQL, including a measured stale read after a refused eviction. End to end 12/12 with the cache enabled and no Redis (degraded path) |
 | 11 | Compose and profiles | PLANNED | |
 | 12 | Observability | PLANNED | |
 | 13 | Failure drills and acceptance | PLANNED | |
@@ -48,6 +48,7 @@ working, with evidence), **BLOCKED** (cannot run; prerequisite named), **PLANNED
 | Catalog REST API (CRUD, lifecycle, filter/sort allowlist, paging, ETag/If-Match, RFC 9457) | VALIDATED | `ProductWebTest` (13), `ProductApiIT` (3) |
 | Catalog persistence (Flyway V1-V2, constraints, optimistic locking, explicit-SQL search) | VALIDATED | `ProductPersistenceIT` (10, including 2 race tests repeated 3x each) |
 | OpenAPI contract (`contracts/openapi/product-service.json`) | VALIDATED | `OpenApiContractIT` |
+| Product read cache (Redis cache-aside for `GET /products/{id}`, versioned keys, TTL, after-commit eviction, circuit breaker, fail open to PostgreSQL) | VALIDATED | `ProductCacheIT` (5), `ProductCatalogServiceTest.onlyRealChangesPublishProductChanged`; see `docs/architecture/caching.md` |
 | Fail-fast on missing DB password | VALIDATED | `RequiredSettingsCheckTest`, plus manual run (exit 1 with a clear message) |
 | Compose PostgreSQL (per-service DB, non-superuser role, loopback port, memory limit 512M) | VALIDATED (local) | `docker compose up -d --wait postgres`; role `catalog_app` has rolsuper=f, rolcreatedb=f |
 | Inventory reserve: all-or-nothing, idempotent by order id, durable rejection, conflict detection | VALIDATED | `ReservationRulesIT` (10), `InventoryApiIT` (4) |
@@ -87,8 +88,8 @@ working, with evidence), **BLOCKED** (cannot run; prerequisite named), **PLANNED
 
 | Suite | Pass | Fail | Skip | Command |
 |---|---|---|---|---|
-| Unit + web slice + ArchUnit (product-service) | 68 | 0 | 0 | `./mvnw clean verify` |
-| Integration, Testcontainers PostgreSQL (product-service) | 15 | 0 | 0 | `./mvnw clean verify -Pintegration` |
+| Unit + web slice + ArchUnit (product-service) | 69 | 0 | 0 | `./mvnw clean verify` |
+| Integration, Testcontainers PostgreSQL and Redis (product-service) | 25 | 0 | 0 | `./mvnw -Pintegration -pl services/product-service verify` |
 | Unit + ArchUnit (inventory-service) | 45 | 0 | 0 | `./mvnw -pl services/inventory-service verify` |
 | Integration, Testcontainers PostgreSQL and Kafka (inventory-service) | 51 | 0 | 0 | `./mvnw -Pintegration -pl services/inventory-service verify` |
 | Contract tests (contracts/events) | 86 | 0 | 0 | `./mvnw -pl contracts/events verify` |
@@ -187,7 +188,8 @@ branches (104/131). Reported but not gated until a baseline exists across busine
 | 8c | `c9b3f08` test(checkout): verify checkout end to end across services | yes | yes | `c9b3f08` = `origin/main` |
 | 9a | `62bf650` feat(notifications): add idempotent confirmation worker | yes | yes | `62bf650` = `origin/main` |
 | 9b | `26b96cd` feat(security): enforce OIDC and resource ownership | yes | yes | `26b96cd` = `origin/main` |
-| 9c | see `git log` (subject `feat(gateway): add secured API entrypoint`) | pending | pending | pending |
+| 9c | `71fe102` feat(gateway): add secured API entrypoint | yes | yes | `71fe102` = `origin/main` |
+| 10a | see `git log` (subject `feat(catalog): add bounded Redis read cache`) | pending | pending | pending |
 
 ## Blockers
 

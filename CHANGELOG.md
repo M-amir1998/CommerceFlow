@@ -8,6 +8,11 @@ All notable changes are documented here. The format follows
 
 ### Added
 
+- Product read cache (see `docs/architecture/caching.md`): Redis 8.12
+  cache-aside for `GET /api/v1/products/{id}` with versioned keys, a 30 s TTL, eviction after
+  commit and a Resilience4j circuit breaker. On Redis failure, reads go to PostgreSQL. The
+  order service's price lookup never reads the cache. Redis joins Compose (password from
+  `init-env`, no persistence, `maxmemory 64mb`, `volatile-lru`, loopback port).
 - API gateway (`services/api-gateway`, Spring Cloud Gateway 2025.1, port 8080): routes only
   the public catalog and the order API; checks tokens at the edge (the services still check
   roles and ownership); generates or keeps a bounded `X-Request-Id`; strips cookies; limits

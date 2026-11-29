@@ -3,11 +3,11 @@
 # DEVELOPMENT TOPOLOGY ONLY: one PostgreSQL server hosting one logical database per service.
 # This is not highly available and not a production deployment.
 #
-# Today this file contains PostgreSQL, a single Kafka broker and Keycloak. Services and Redis are
-# added in later milestones (see docs/development/IMPLEMENTATION_PLAN.md).
+# Today this file contains PostgreSQL, a single Kafka broker, Keycloak and Redis. The services are
+# added in milestone 11 (see docs/development/IMPLEMENTATION_PLAN.md).
 #
 #   scripts/init-env.sh            # once: writes .env with random local passwords
-#   docker compose up -d --wait postgres kafka keycloak
+#   docker compose up -d --wait postgres kafka keycloak redis
 #   docker compose run --rm kafka-init        # create topics (idempotent)
 #   docker compose down            # stop (data is kept in the named volumes)
 name: commerceflow
@@ -150,6 +150,37 @@ services:
         limits:
           memory: 1G
           cpus: "1.0"
+    restart: unless-stopped
+
+  redis:
+    # Redis 8.12.0: product read cache and gateway rate-limit buckets only. It is never a source
+    # of truth: no persistence, and every key has a TTL. Digest verified 2026-11-29.
+    # Cache keys (cf:catalog:...) and rate-limit keys (cf:rl:...) share this one instance
+    # locally; with volatile-lru, memory pressure evicts least-recently-used keys of either kind.
+    # A production setup would give rate limiting its own instance (see docs/architecture/caching.md).
+    image: redis:8.12.0-alpine@sha256:5af80107c1eeecb484a2269b80a26d12bfa6521787da4663bd9f19f60a163483
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?run scripts/init-env.sh to add it to .env}
+      # redis-cli reads the password from here, so it never appears on a command line.
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?run scripts/init-env.sh to add it to .env}
+    command:
+      - sh
+      - -c
+      - >-
+        exec redis-server --requirepass "$$REDIS_PASSWORD" --save "" --appendonly no
+        --maxmemory 64mb --maxmemory-policy volatile-lru
+    ports:
+      - "127.0.0.1:${REDIS_HOST_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+          cpus: "0.5"
     restart: unless-stopped
 
 volumes:

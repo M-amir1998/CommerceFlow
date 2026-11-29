@@ -10,6 +10,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,6 +25,9 @@ import org.springframework.transaction.annotation.Transactional;
  *       concurrent creates can both pass a pre-check).
  * </ul>
  *
+ * <p>Every committed change publishes {@link ProductChanged} (used to evict the read cache after
+ * commit).
+ *
  * <p>This bean is a stateless singleton: all state lives in method parameters and the database, so
  * it is safe to call from many request threads at once.
  */
@@ -34,13 +38,19 @@ public class ProductCatalogService {
   private final CatalogProperties properties;
   private final Clock clock;
   private final IdGenerator ids;
+  private final ApplicationEventPublisher events;
 
   public ProductCatalogService(
-      ProductStore store, CatalogProperties properties, Clock clock, IdGenerator ids) {
+      ProductStore store,
+      CatalogProperties properties,
+      Clock clock,
+      IdGenerator ids,
+      ApplicationEventPublisher events) {
     this.store = store;
     this.properties = properties;
     this.clock = clock;
     this.ids = ids;
+    this.events = events;
   }
 
   @Transactional
@@ -60,7 +70,7 @@ public class ProductCatalogService {
     Instant now = now();
     product.rename(command.name(), now);
     product.changePrice(supportedMoney(command.priceMinor(), command.currency()), now);
-    return store.update(product, expectedVersion);
+    return changed(store.update(product, expectedVersion));
   }
 
   /**
@@ -70,13 +80,13 @@ public class ProductCatalogService {
   @Transactional
   public Product deactivate(UUID id, long expectedVersion) {
     Product product = loadForChange(id, expectedVersion);
-    return product.deactivate(now()) ? store.update(product, expectedVersion) : product;
+    return product.deactivate(now()) ? changed(store.update(product, expectedVersion)) : product;
   }
 
   @Transactional
   public Product activate(UUID id, long expectedVersion) {
     Product product = loadForChange(id, expectedVersion);
-    return product.activate(now()) ? store.update(product, expectedVersion) : product;
+    return product.activate(now()) ? changed(store.update(product, expectedVersion)) : product;
   }
 
   @Transactional(readOnly = true)
@@ -109,6 +119,11 @@ public class ProductCatalogService {
   @Transactional(readOnly = true)
   public PageResult<Product> search(ProductSearch search) {
     return store.search(search);
+  }
+
+  private Product changed(Product stored) {
+    events.publishEvent(new ProductChanged(stored.id()));
+    return stored;
   }
 
   private Product loadForChange(UUID id, long expectedVersion) {
