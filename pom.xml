@@ -37,6 +37,7 @@
 
   <modules>
     <module>contracts/events</module>
+    <module>libs/messaging</module>
     <module>services/product-service</module>
     <module>services/inventory-service</module>
     <module>services/order-service</module>
@@ -89,6 +90,11 @@
       <dependency>
         <groupId>io.github.m-amir1998.commerceflow</groupId>
         <artifactId>event-contracts</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>io.github.m-amir1998.commerceflow</groupId>
+        <artifactId>messaging-support</artifactId>
         <version>${project.version}</version>
       </dependency>
       <dependency>

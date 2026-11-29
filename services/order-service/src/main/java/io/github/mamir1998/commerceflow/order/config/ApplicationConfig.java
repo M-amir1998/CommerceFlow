@@ -1,6 +1,6 @@
 package io.github.mamir1998.commerceflow.order.config;
 
-import io.github.mamir1998.commerceflow.contracts.events.EnvelopeCodec;
+import io.github.mamir1998.commerceflow.messaging.MessagingConfiguration;
 import io.github.mamir1998.commerceflow.order.adapter.out.catalog.HttpCatalogClient;
 import io.github.mamir1998.commerceflow.order.application.CatalogPort;
 import io.github.mamir1998.commerceflow.order.application.IdGenerator;
@@ -19,10 +19,12 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Import;
 import org.springframework.validation.annotation.Validated;
 
 /** Wiring of ports to adapters and of infrastructure-free collaborators. */
 @Configuration(proxyBeanMethods = false)
+@Import(MessagingConfiguration.class)
 @EnableConfigurationProperties({
   OrderProperties.class,
   ApplicationConfig.CatalogClientProperties.class
@@ -42,12 +44,6 @@ class ApplicationConfig {
   @Bean
   Clock clock() {
     return Clock.systemUTC();
-  }
-
-  /** Shared JSON codec for message payloads and envelopes (contracts/events). Thread-safe. */
-  @Bean
-  EnvelopeCodec envelopeCodec() {
-    return new EnvelopeCodec();
   }
 
   @Bean

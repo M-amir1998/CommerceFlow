@@ -2,6 +2,7 @@ package io.github.mamir1998.commerceflow.order.application;
 
 import io.github.mamir1998.commerceflow.contracts.events.MessageType;
 import io.github.mamir1998.commerceflow.contracts.events.OrderMessages;
+import io.github.mamir1998.commerceflow.messaging.OutboxMessage;
 import io.github.mamir1998.commerceflow.order.application.CatalogPort.PriceQuote;
 import io.github.mamir1998.commerceflow.order.application.OrderExceptions.IdempotencyConflictException;
 import io.github.mamir1998.commerceflow.order.application.OrderExceptions.InvalidPageSizeException;

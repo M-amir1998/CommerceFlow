@@ -4,9 +4,9 @@ Semantics: [ADR 0006](../adr/0006-kafka-at-least-once-with-idempotent-effects.md
 [`contracts/events`](../../contracts/events) (records, codec, JSON Schemas) and
 [`contracts/examples`](../../contracts/examples) (one example envelope per message type).
 
-> Status (milestone 5): contracts, schemas, codec, a local KRaft broker with topics, and a
-> real-broker smoke test are implemented. Services do not publish or consume yet: the outbox
-> relay and the consumers come in milestone 6.
+> Status: contracts, the local broker and the **transactional outbox relay** are implemented.
+> The order service publishes `OrderPlaced`. Consumers with an inbox and DLQ follow in the next
+> commit (milestone 6, part 2).
 
 ## Topics
 
@@ -83,6 +83,44 @@ Tests (`contracts/events`):
 | Unknown type, newer version, missing field, invalid value, malformed, oversized: each is poison with a reason; nothing echoed | `EnvelopeCodecTest` |
 | `@class` in a payload cannot pick a class; extra fields are tolerated | `EnvelopeCodecTest` |
 | Real broker (apache/kafka 4.2.2, KRaft): produce and consume envelopes, headers kept, per-key order and partition | `KafkaBrokerSmokeIT` |
+
+## Transactional outbox and relay
+
+Library: [`libs/messaging`](../../libs/messaging) ([ADR 0007](../adr/0007-shared-messaging-mechanism-library.md)).
+
+```mermaid
+sequenceDiagram
+  participant S as Service transaction
+  participant DB as service DB
+  participant R as OutboxRelay
+  participant K as Kafka
+  S->>DB: BEGIN; business change; INSERT outbox_message (PENDING); COMMIT
+  R->>DB: claim: lease due rows FOR UPDATE SKIP LOCKED (one per aggregate, oldest seq)
+  R->>K: send envelopes (acks=all, idempotent producer); wait for ack
+  alt acked
+    R->>DB: mark PUBLISHED
+  else retryable error (broker down, timeout)
+    R->>DB: attempts+1, next_attempt_at = now + backoff (capped, jitter), stays PENDING
+  else non-retryable (too large, serialization, invalid topic, authz)
+    R->>DB: FAILED (alert); blocks only this aggregate
+  end
+```
+
+| Property | How | Test (`OutboxRelayIT`, real PostgreSQL and Kafka) |
+|---|---|---|
+| No event without its state change, and no state change without its event | outbox row in the same transaction | `OrderPublishingIT`, `OrderIdempotencyIT` |
+| Per-aggregate order | `seq` identity; claim only if no older unpublished row for the aggregate | `publishesEnvelopesWithHeadersInPerAggregateOrderAndMarksThemPublished` |
+| Concurrent relays: no double ownership, order kept | `FOR UPDATE SKIP LOCKED` plus lease | `twoConcurrentRelaysKeepPerAggregateOrderWithoutDuplicates` |
+| Crash after ack, before mark: republished with the **same event id** | lease expiry; consumers dedupe | `crashAfterPublishBeforeMarkRepublishesWithTheSameEventId` |
+| Broker outage of any length: nothing abandoned, backlog drains | retryable errors stay PENDING, backoff capped at 30 s | `brokerOutageKeepsMessagesPendingAndTheBacklogDrainsAfterRecovery` (container paused for 4 retry rounds) |
+| Poison message stops only its aggregate | non-retryable becomes FAILED | `permanentFailureBlocksOnlyItsAggregate` |
+| No database lock held during network I/O | claim, publish and mark are separate short steps | by construction (see `OutboxRelay`) |
+
+Metrics: `outbox.pending`, `outbox.failed` (alert when > 0), `outbox.oldest.pending.age.seconds`,
+`outbox.published` and `outbox.publish.failures`. Published rows are deleted after 7 days in
+bounded batches; unpublished rows are never deleted. Producer settings: `acks=all`,
+`enable.idempotence=true`, `max.block.ms=5000`, `delivery.timeout.ms=15000`. The lease (60 s)
+exceeds the send timeout (20 s), which exceeds the delivery timeout.
 
 ## Local broker
 

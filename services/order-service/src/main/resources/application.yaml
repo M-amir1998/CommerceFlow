@@ -33,6 +33,21 @@ spring:
           issuer-uri: ${OIDC_ISSUER_URI:http://127.0.0.1:8180/realms/commerceflow}
           audiences: ${OIDC_AUDIENCE:commerceflow-api}
 
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:127.0.0.1:9092}
+    producer:
+      # Wait for all in-sync replicas; idempotent producer avoids duplicates from its own retries.
+      acks: all
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.ByteArraySerializer
+      properties:
+        enable.idempotence: true
+        # Fail fast when the broker is unreachable instead of blocking the relay thread.
+        max.block.ms: 5000
+        request.timeout.ms: 5000
+        delivery.timeout.ms: 15000
+        linger.ms: 5
+
 server:
   address: ${SERVER_ADDRESS:127.0.0.1}
   port: ${SERVER_PORT:8082}
@@ -52,6 +67,16 @@ commerceflow:
     idempotency-retention: P1D
     default-page-size: 20
     max-page-size: 100
+  outbox:
+    relay-enabled: ${OUTBOX_RELAY_ENABLED:true}
+    poll-interval: PT0.5S
+    batch-size: 100
+    # Longer than send-timeout, which is longer than delivery.timeout.ms.
+    lease: PT60S
+    send-timeout: PT20S
+    backoff-base: PT0.5S
+    backoff-max: PT30S
+    published-retention: P7D
   catalog-client:
     base-url: ${CATALOG_BASE_URL:http://127.0.0.1:8081}
     connect-timeout: 1s

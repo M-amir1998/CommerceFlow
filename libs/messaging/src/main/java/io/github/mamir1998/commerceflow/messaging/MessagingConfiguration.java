@@ -1,0 +1,173 @@
+package io.github.mamir1998.commerceflow.messaging;
+
+import io.github.mamir1998.commerceflow.contracts.events.EnvelopeCodec;
+import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.MeterRegistry;
+import java.time.Clock;
+import java.time.Duration;
+import java.util.concurrent.atomic.AtomicReference;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.scheduling.annotation.EnableScheduling;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * Wiring for the outbox. Services opt in explicitly with
+ * {@code @Import(MessagingConfiguration.class)} and must provide a {@link Clock} bean and an {@code
+ * outbox_message} table in their own schema.
+ */
+@Configuration(proxyBeanMethods = false)
+@EnableConfigurationProperties(OutboxProperties.class)
+public class MessagingConfiguration {
+
+  @Bean
+  @ConditionalOnMissingBean
+  EnvelopeCodec envelopeCodec() {
+    return new EnvelopeCodec();
+  }
+
+  @Bean
+  OutboxWriter outboxWriter(JdbcClient jdbc, EnvelopeCodec codec) {
+    return new OutboxWriter(jdbc, codec);
+  }
+
+  @Bean
+  OutboxStore outboxStore(JdbcClient jdbc) {
+    return new OutboxStore(jdbc);
+  }
+
+  @Bean
+  OutboxRelay outboxRelay(
+      OutboxStore store,
+      KafkaTemplate<String, byte[]> kafka,
+      TransactionTemplate tx,
+      EnvelopeCodec codec,
+      OutboxProperties properties,
+      Clock clock,
+      @Value("${spring.application.name}") String producerName,
+      ObjectProvider<RelayFaultHook> faultHook,
+      MeterRegistry meters) {
+    return new OutboxRelay(
+        store,
+        kafka,
+        tx,
+        codec,
+        properties,
+        clock,
+        producerName,
+        faultHook.getIfAvailable(() -> RelayFaultHook.NONE),
+        meters);
+  }
+
+  /**
+   * Backlog gauges: {@code outbox.pending}, {@code outbox.failed} (alert when > 0) and {@code
+   * outbox.oldest.pending.age.seconds} (alert when it keeps growing). Values are refreshed by the
+   * relay scheduler, not by every metrics scrape, so a scrape never queries the database.
+   */
+  @Bean
+  OutboxBacklogGauges outboxBacklogGauges(OutboxStore store, Clock clock, MeterRegistry meters) {
+    return new OutboxBacklogGauges(store, clock, meters);
+  }
+
+  /** Scheduled relay and cleanup; disabled with {@code commerceflow.outbox.relay-enabled=false}. */
+  @Configuration(proxyBeanMethods = false)
+  @EnableScheduling
+  @ConditionalOnProperty(name = "commerceflow.outbox.relay-enabled", havingValue = "true")
+  static class RelayScheduling {
+
+    private static final Logger log = LoggerFactory.getLogger(RelayScheduling.class);
+    private static final int MAX_BATCHES_PER_RUN = 20;
+
+    private final OutboxRelay relay;
+    private final OutboxStore store;
+    private final OutboxBacklogGauges gauges;
+    private final OutboxProperties properties;
+    private final Clock clock;
+
+    RelayScheduling(
+        OutboxRelay relay,
+        OutboxStore store,
+        OutboxBacklogGauges gauges,
+        OutboxProperties properties,
+        Clock clock) {
+      this.relay = relay;
+      this.store = store;
+      this.gauges = gauges;
+      this.properties = properties;
+      this.clock = clock;
+    }
+
+    /** Drains full batches back to back (bounded), then waits {@code poll-interval}. */
+    @Scheduled(fixedDelayString = "${commerceflow.outbox.poll-interval}")
+    void relay() {
+      try {
+        for (int i = 0; i < MAX_BATCHES_PER_RUN; i++) {
+          if (relay.relayOnce() < properties.batchSize()) {
+            break;
+          }
+        }
+      } catch (RuntimeException e) {
+        log.warn("Outbox relay run failed; will retry", e);
+      }
+      gauges.refresh();
+    }
+
+    @Scheduled(fixedDelayString = "PT10M", initialDelayString = "PT1M")
+    void cleanup() {
+      try {
+        int deleted =
+            store.deletePublishedBefore(
+                clock.instant().minus(properties.publishedRetention()), 1000);
+        if (deleted > 0) {
+          log.info("Deleted {} published outbox rows past retention", deleted);
+        }
+      } catch (RuntimeException e) {
+        log.warn("Outbox cleanup failed; will retry", e);
+      }
+    }
+  }
+
+  /** Holds the last backlog snapshot for the gauges. */
+  public static final class OutboxBacklogGauges {
+    private final OutboxStore store;
+    private final AtomicReference<OutboxStore.Backlog> last =
+        new AtomicReference<>(new OutboxStore.Backlog(0, 0, java.util.Optional.empty()));
+
+    OutboxBacklogGauges(OutboxStore store, Clock clock, MeterRegistry meters) {
+      this.store = store;
+      Gauge.builder("outbox.pending", last, r -> r.get().pending()).register(meters);
+      Gauge.builder("outbox.failed", last, r -> r.get().failed()).register(meters);
+      Gauge.builder(
+              "outbox.oldest.pending.age.seconds",
+              last,
+              r ->
+                  r.get()
+                      .oldestPendingCreatedAt()
+                      .map(t -> (double) Duration.between(t, clock.instant()).toSeconds())
+                      .orElse(0.0))
+          .register(meters);
+    }
+
+    public void refresh() {
+      try {
+        last.set(store.backlog());
+      } catch (RuntimeException e) {
+        // Keep the previous values; the next refresh retries.
+      }
+    }
+
+    public OutboxStore.Backlog current() {
+      return last.get();
+    }
+  }
+}

@@ -1,9 +1,9 @@
 package io.github.mamir1998.commerceflow.order.adapter.out.persistence;
 
-import io.github.mamir1998.commerceflow.contracts.events.EnvelopeCodec;
+import io.github.mamir1998.commerceflow.messaging.OutboxMessage;
+import io.github.mamir1998.commerceflow.messaging.OutboxWriter;
 import io.github.mamir1998.commerceflow.order.application.OrderCursor;
 import io.github.mamir1998.commerceflow.order.application.OrderRepository;
-import io.github.mamir1998.commerceflow.order.application.OutboxMessage;
 import io.github.mamir1998.commerceflow.order.domain.Money;
 import io.github.mamir1998.commerceflow.order.domain.Order;
 import io.github.mamir1998.commerceflow.order.domain.OrderLine;
@@ -31,11 +31,11 @@ class JdbcOrderRepository implements OrderRepository {
       "id, customer_id, state, currency, total_minor, version, created_at, updated_at";
 
   private final JdbcClient jdbc;
-  private final EnvelopeCodec codec;
+  private final OutboxWriter outbox;
 
-  JdbcOrderRepository(JdbcClient jdbc, EnvelopeCodec codec) {
+  JdbcOrderRepository(JdbcClient jdbc, OutboxWriter outbox) {
     this.jdbc = jdbc;
-    this.codec = codec;
+    this.outbox = outbox;
   }
 
   @Override
@@ -115,28 +115,7 @@ class JdbcOrderRepository implements OrderRepository {
 
   @Override
   public void insertOutbox(OutboxMessage m) {
-    jdbc.sql(
-            """
-            INSERT INTO outbox_message (id, aggregate_type, aggregate_id, aggregate_version,
-                message_type, schema_version, topic, message_key, payload, correlation_id,
-                causation_id, status, attempts, next_attempt_at, created_at)
-            VALUES (:id, :aggregateType, :aggregateId, :aggregateVersion, :type, :schemaVersion,
-                :topic, :key, CAST(:payload AS jsonb), :correlationId, :causationId, 'PENDING', 0,
-                :createdAt, :createdAt)
-            """)
-        .param("id", m.id())
-        .param("aggregateType", m.aggregateType())
-        .param("aggregateId", m.aggregateId())
-        .param("aggregateVersion", m.aggregateVersion())
-        .param("type", m.type())
-        .param("schemaVersion", m.schemaVersion())
-        .param("topic", m.topic())
-        .param("key", m.key())
-        .param("payload", codec.payloadJson(m.payload()))
-        .param("correlationId", m.correlationId())
-        .param("causationId", m.causationId().orElse(null))
-        .param("createdAt", utc(m.createdAt()))
-        .update();
+    outbox.write(m);
   }
 
   @Override

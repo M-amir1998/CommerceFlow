@@ -8,9 +8,10 @@
 | [0004](0004-stock-locking-strategy.md) | Stock reservations with row locks in a global order, decided under lock | accepted |
 | [0005](0005-order-idempotency-contract.md) | Idempotent order creation with a client key and a canonical request hash | accepted |
 | [0006](0006-kafka-at-least-once-with-idempotent-effects.md) | Kafka with at-least-once delivery and idempotent business effects | accepted |
+| [0007](0007-shared-messaging-mechanism-library.md) | A small shared library for the reliable-messaging mechanism | accepted |
 
 Planned (written when the corresponding milestone is implemented): orchestrated saga vs
-choreography; order of inventory and payment effects; transactional outbox and inbox; security model; local
+choreography; order of inventory and payment effects; security model; local
 resource profiles; Jenkins; why not distributed two-phase commit.
 
 New ADRs copy the structure of the existing ones: context, decision, consequences.

@@ -1,5 +1,6 @@
 package io.github.mamir1998.commerceflow.order.application;
 
+import io.github.mamir1998.commerceflow.messaging.OutboxMessage;
 import io.github.mamir1998.commerceflow.order.domain.Order;
 import java.time.Instant;
 import java.util.List;

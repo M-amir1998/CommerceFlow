@@ -8,7 +8,7 @@ working, with evidence), **BLOCKED** (cannot run; prerequisite named), **PLANNED
 | Repository | https://github.com/M-amir1998/CommerceFlow |
 | Version | 0.1.0-SNAPSHOT (no release tagged) |
 | Branch | `main` |
-| Current milestone | 5 complete; next is 6 (outbox relay and idempotent consumers) |
+| Current milestone | 6 (outbox and inbox): part 1 done (outbox relay); part 2 (inbox consumers, DLQ) next |
 | Last verified remote SHA | see the Git verification log below |
 | Tested OS | Windows 11 Pro 10.0.26300, Git Bash and Windows PowerShell 5.1 |
 | Hardware | 12 logical CPUs, 15.6 GiB RAM, about 70 GiB free disk |
@@ -25,7 +25,7 @@ working, with evidence), **BLOCKED** (cannot run; prerequisite named), **PLANNED
 | 3 | Inventory concurrency | VALIDATED (local) | inventory-service: 45 unit + 40 integration tests, 0 failures, 0 skipped; SpotBugs 0; manual smoke run of the jar (scheduled expiry observed) |
 | 4 | Order domain and API | VALIDATED (local) | order-service: 40 unit + 17 integration tests, 0 failures, 0 skipped; SpotBugs 0. Manual jar run: health UP without Keycloak; anonymous, forged (`alg: none`) and actuator requests answered 401 |
 | 5 | Event contracts and Kafka | VALIDATED (local) | contracts/events: 86 unit + 1 real-broker IT, 0 failures; compose Kafka (KRaft) healthy with 10 topics; host listener checked with AdminClient |
-| 6 | Outbox and inbox | PLANNED | |
+| 6 | Outbox and inbox | IN PROGRESS | Part 1 VALIDATED (local): `OutboxRelayIT` 6/6 against real PostgreSQL and Kafka (ordering, 2 concurrent relays, crash after publish, paused broker, permanent failure); `OrderPublishingIT`. Part 2 (inbox, consumers, DLQ) PLANNED |
 | 7 | Simulated payment | PLANNED | |
 | 8 | Saga orchestration | PLANNED | |
 | 9 | Notifications, auth, gateway | PLANNED | |
@@ -64,7 +64,8 @@ working, with evidence), **BLOCKED** (cannot run; prerequisite named), **PLANNED
 | Event contracts: envelope, 25 v1 message types, JSON Schemas, examples, codec (allowlist, size limit, version gate) | VALIDATED | `ContractSchemaTest` (75), `EnvelopeCodecTest` (11) |
 | Kafka broker (apache/kafka 4.2.2 KRaft, single node) in Compose with explicit topics and DLQs | VALIDATED (local) | `docker compose up -d --wait kafka`, `kafka-init`; about 317 MiB at startup |
 | Real-broker produce/consume with headers and per-key ordering | VALIDATED | `KafkaBrokerSmokeIT` (Testcontainers) |
-| Services publishing and consuming over Kafka | PLANNED | milestone 6 |
+| Transactional outbox relay (shared mechanism library, ADR 0007) | VALIDATED | `OutboxRelayIT` (6), `OrderPublishingIT` (1) |
+| Consumers with inbox deduplication and DLQ | PLANNED | milestone 6 part 2 |
 | Payment and notification services; Redis; Keycloak | PLANNED | |
 | Integration tests (Testcontainers) | VALIDATED | Docker Desktop started 2026-11-28; 14 ITs pass |
 | Jenkins pipeline | IMPLEMENTED, not executed | No Jenkins controller available. Local equivalents ran (see below). |
@@ -82,8 +83,9 @@ working, with evidence), **BLOCKED** (cannot run; prerequisite named), **PLANNED
 | Integration, Testcontainers PostgreSQL (inventory-service) | 40 | 0 | 0 | `./mvnw -Pintegration -pl services/inventory-service verify` |
 | Contract tests (contracts/events) | 86 | 0 | 0 | `./mvnw -pl contracts/events verify` |
 | Real Kafka broker smoke (contracts/events) | 1 | 0 | 0 | `./mvnw -Pintegration -pl contracts/events verify` |
+| Outbox relay, real PostgreSQL and Kafka (libs/messaging) | 6 | 0 | 0 | `./mvnw -Pintegration -pl contracts/events,libs/messaging verify` |
 | Unit + WireMock + ArchUnit (order-service) | 40 | 0 | 0 | `./mvnw -pl services/order-service verify` |
-| Integration, Testcontainers PostgreSQL (order-service) | 17 | 0 | 0 | `./mvnw -Pintegration -pl services/order-service verify` |
+| Integration, Testcontainers PostgreSQL and Kafka (order-service) | 18 | 0 | 0 | `./mvnw -Pintegration -pl services/order-service verify` |
 
 Coverage (product-service, unit + integration, JaCoCo): 96.0% of lines (453/472) and 79.4% of
 branches (104/131). Reported but not gated until a baseline exists across business modules.
@@ -130,6 +132,8 @@ branches (104/131). Reported but not gated until a baseline exists across busine
 - **Batch catalog lookup** added to product-service, so one bounded call prices a whole order instead of up to 50.
 - **JSON Schema used for contract tests, typed records at runtime:** consumers validate through record constructors and the allowlist (no schema engine in the hot path); schemas plus examples are the published contract, checked in both directions.
 - **Kafka 4.2.2 broker** to match the client version managed by Spring Boot 4.1.3, rather than the newer 4.3/4.4 broker lines.
+- **Shared messaging-mechanism library** (`libs/messaging`, ADR 0007): amends ADR 0002 and the brief's "only contracts are shared" wording, to avoid copying the correctness-critical relay into three services. It contains mechanism only, with no domain code and no schema.
+- **Outbox retries forever for broker-unavailable errors** (capped backoff); only non-retryable errors become FAILED, so a long outage never strands messages.
 - **Group id `io.github.m-amir1998.commerceflow`, package `io.github.mamir1998.commerceflow`:**
   based on a namespace the owner controls (GitHub), not an unowned domain.
 
@@ -143,7 +147,8 @@ branches (104/131). Reported but not gated until a baseline exists across busine
 | 3a | `afb506a` feat(inventory): enforce atomic stock reservations | yes | yes | `afb506a` = `origin/main` |
 | 3b | `c17bb95` feat(inventory): add reservation lifecycle and expiry | yes | yes | `c17bb95` = `origin/main` |
 | 4 | `d1161df` feat(orders): add idempotent order creation and state model | yes | yes | `d1161df` = `origin/main` |
-| 5 | see `git log` (subject `feat(events): add versioned Kafka contracts and transport`) | pending | pending | pending |
+| 5 | `e0e82f2` feat(events): add versioned Kafka contracts and transport | yes | yes | `e0e82f2` = `origin/main`. Note: this commit left a trailing blank line in NEXT_STEPS.md (whitespace check flagged it; fixed in the next commit) |
+| 6a | see `git log` (subject `feat(messaging): add transactional outbox relay`) | pending | pending | pending |
 
 ## Blockers
 

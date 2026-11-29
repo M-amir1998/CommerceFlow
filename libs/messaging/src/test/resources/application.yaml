@@ -1,0 +1,32 @@
+# Test-only configuration for the messaging library's integration tests.
+spring:
+  application:
+    name: messaging-test
+  kafka:
+    producer:
+      acks: all
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.ByteArraySerializer
+      properties:
+        enable.idempotence: true
+        # Short timeouts so the broker-outage test fails sends quickly.
+        max.block.ms: 2000
+        request.timeout.ms: 2000
+        delivery.timeout.ms: 4000
+        linger.ms: 5
+
+commerceflow:
+  outbox:
+    relay-enabled: false
+    poll-interval: PT1S
+    batch-size: 50
+    lease: PT30S
+    send-timeout: PT6S
+    backoff-base: PT0.1S
+    backoff-max: PT30S
+    published-retention: P7D
+
+logging:
+  level:
+    org.apache.kafka: WARN
+    org.testcontainers: WARN

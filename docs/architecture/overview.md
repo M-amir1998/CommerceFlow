@@ -19,7 +19,9 @@ Rules that hold for every service:
 
 - A service reads and writes only its own database. No cross-service SQL, no shared JPA entities.
   Locally, one PostgreSQL server hosts separate logical databases with separate credentials.
-- The only shared artifact is a small contracts module with immutable event DTOs and schemas.
+- Two shared artifacts exist: a contracts module with immutable event DTOs and schemas, and a
+  messaging-mechanism library (outbox relay, inbox, DLQ wiring; ADR 0007) with no domain code
+  and no schema of its own.
   There is no shared domain or "common" library. Small value objects such as `Money` are
   deliberately duplicated per service so that each service can evolve them independently.
 - There are no circular service dependencies. Notifications never influence order outcomes.

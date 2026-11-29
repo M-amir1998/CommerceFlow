@@ -1,6 +1,6 @@
 # ADR 0002: Maven monorepo with independently deployable services and owned databases
 
-- Status: accepted
+- Status: accepted; amended by [ADR 0007](0007-shared-messaging-mechanism-library.md)
 - Date: 2026-11-28
 
 ## Context
@@ -18,8 +18,9 @@ would mostly add overhead.
   configuration, Flyway migrations and logical PostgreSQL database with its own credentials.
 - Locally, all logical databases live on **one** PostgreSQL server. A production-like deployment
   could split them without code changes.
-- The only shared module is a contracts artifact (event DTOs and schemas). No shared domain,
-  repository or "common" library. Small value types such as `Money` are duplicated per service
+- Shared modules: a contracts artifact (event DTOs and schemas) and, since ADR 0007, a small
+  messaging-mechanism library (outbox relay, inbox, DLQ wiring). No shared domain, repository or
+  "common" library. Small value types such as `Money` are duplicated per service
   on purpose.
 - Modules are added only when they contain working code. There are no empty placeholder modules.
 

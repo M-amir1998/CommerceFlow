@@ -8,6 +8,10 @@ All notable changes are documented here. The format follows
 
 ### Added
 
+- Transactional outbox relay (`libs/messaging`, ADR 0007): `SKIP LOCKED` claims with leases,
+  per-aggregate ordering via a `seq` column, unlimited capped-backoff retries for broker
+  outages, FAILED only for non-retryable errors, backlog gauges, and retention cleanup. The
+  order service publishes `OrderPlaced` to `order.events`.
 - Event contracts module (`contracts/events`): versioned envelope, 25 v1 command and event
   records, topic and header names, JSON Schemas (2020-12) and examples, and a codec with a
   type allowlist, 64 KiB limit, version gate and tolerant reading (ADR 0006). The order
