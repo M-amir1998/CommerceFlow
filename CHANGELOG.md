@@ -8,6 +8,12 @@ All notable changes are documented here. The format follows
 
 ### Added
 
+- Load studies (`benchmarks/`): a k6 2.4 script and a Python orchestrator with a resource guard,
+  a clean warm-up, quiescence between studies, completion times from database timestamps,
+  independent invariants per service database, Prometheus resource capture, plots and a
+  `--recheck` mode. Studies: a concurrency ladder (10 to 100 clients, two passes), limited stock
+  (100 units, 500 attempts), idempotency contention, and a broker freeze under load. Three
+  recorded runs in `results/`; report in `docs/benchmarks/checkout-load.md`.
 - Failure drills (`FailureDrillsIT`): kill and restart payment, inventory and order services,
   freeze Kafka and PostgreSQL, a slow provider, and an exhausted saga budget, on real processes,
   with safety and liveness checked separately and recovery times recorded. Every specification
@@ -149,6 +155,14 @@ All notable changes are documented here. The format follows
 
 ### Fixed
 
+- The outbox claim query could take 33.6 s on a 12,000-message backlog (a nested loop chosen on
+  empty-table statistics), beyond the 5 s statement timeout, so relays stalled exactly when
+  behind. It is now one ordered `DISTINCT ON` pass that locks at most `limit` rows by key (17 ms
+  on the same data); regression test included.
+- The gateway's rate-limit Redis deadline (200 ms) refused valid orders under bursts on a
+  1-CPU gateway (fail closed). It is now 500 ms and configurable (`GATEWAY_RL_REDIS_TIMEOUT`).
+- `scripts/build-images` now builds with `clean`: without it, a changed library was not
+  repackaged into the service jars and the images went stale.
 - A frozen database (rather than a refused connection) hung requests on open pooled connections
   indefinitely, because server-side timeouts cannot fire then. Every service now sets a JDBC
   `socketTimeout` (10 s) and a `connectTimeout` (3 s).

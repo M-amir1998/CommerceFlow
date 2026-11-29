@@ -365,6 +365,12 @@ services:
       ORDERS_BASE_URL: http://order-service:8082
       # Actuator (metrics) on 9080 inside the network only; not published.
       MANAGEMENT_ADDRESS: 0.0.0.0
+      # Rate limits; the defaults protect the demo. Benchmarks raise them for the run (one
+      # synthetic customer places every order) and restore them afterwards.
+      GATEWAY_RL_ORDER_WRITE_CAPACITY: ${GATEWAY_RL_ORDER_WRITE_CAPACITY:-10}
+      GATEWAY_RL_ORDER_WRITE_RATE: ${GATEWAY_RL_ORDER_WRITE_RATE:-1}
+      GATEWAY_RL_ORDER_READ_CAPACITY: ${GATEWAY_RL_ORDER_READ_CAPACITY:-60}
+      GATEWAY_RL_ORDER_READ_RATE: ${GATEWAY_RL_ORDER_READ_RATE:-20}
       REDIS_HOST: redis
       REDIS_PASSWORD: ${REDIS_PASSWORD:?run scripts/init-env.sh}
     depends_on:

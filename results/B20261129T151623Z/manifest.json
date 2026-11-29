@@ -1,0 +1,77 @@
+{
+  "run_id": "B20261129T151623Z",
+  "profile": "full",
+  "profile_settings": {
+    "levels": [
+      10,
+      25,
+      50,
+      100
+    ],
+    "passes": 2,
+    "duration": "45s",
+    "limited": [
+      100,
+      500,
+      50
+    ],
+    "idempotency": [
+      20,
+      5,
+      10
+    ],
+    "recovery": {
+      "vus": 5,
+      "duration": "90s",
+      "pause_at": 20,
+      "pause_for": 30
+    }
+  },
+  "command": "python benchmarks/run_benchmarks.py --profile full --studies ladder,limited,idempotency,recovery",
+  "started_utc": "2026-11-29T15:16:23.506409+00:00",
+  "synthetic_data": true,
+  "payment_provider": "simulated",
+  "customer": "one synthetic service account (client credentials)",
+  "gateway_rate_limits": "raised for the run, restored afterwards",
+  "warmup": {
+    "exit_code": 0,
+    "started": 1795965403.5775177,
+    "ended": 1795965425.079299,
+    "seconds": 21.5,
+    "requests": 309,
+    "accepted_202": 308,
+    "rejected_4xx": 0,
+    "rate_limited_429": 0,
+    "failed_5xx": 0,
+    "transport_errors": 0,
+    "idempotent_same_order": 0,
+    "idempotent_other_order": 0,
+    "idempotent_conflict_409": 0,
+    "gateway_during_run": {
+      "ratelimit order-write allowed": 308,
+      "http 200": 6,
+      "http 202": 308
+    },
+    "non_202_by_status": {},
+    "accept_latency_ms": {
+      "count": 308,
+      "med": 596.8,
+      "p(95)": 1022.9,
+      "p(99)": 2198.4,
+      "max": 2304.3
+    },
+    "k6_iteration_duration_s": 0.659
+  },
+  "ended_utc": "2026-11-29T15:54:29.853982+00:00",
+  "studies": [
+    "ladder",
+    "limited",
+    "idempotency",
+    "recovery"
+  ],
+  "plots": [
+    "plots/ladder.png",
+    "plots/completion.png",
+    "plots/recovery.png"
+  ]
+}

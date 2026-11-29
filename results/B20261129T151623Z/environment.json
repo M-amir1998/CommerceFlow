@@ -1,0 +1,14 @@
+{
+  "os": "Windows-11-10.0.26300-SP0",
+  "cpus_visible_to_python": 12,
+  "python": "3.14.0",
+  "docker": {
+    "server": "29.8.1",
+    "os": "Docker Desktop",
+    "cpus": 12,
+    "memory_gib": 7.6
+  },
+  "k6_image": "grafana/k6:2.4.0@sha256:d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276",
+  "git_commit": "67363b8f044af0b8a27506ae3d2a64d4f70955b2",
+  "stack": "Compose demo profile + compose.observe.yaml; service limits 512M / 1 CPU each"
+}

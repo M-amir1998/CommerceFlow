@@ -12,7 +12,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 @ConfigurationProperties("commerceflow.gateway.rate-limit")
 record RateLimitProperties(
     @DefaultValue("true") boolean enabled,
-    @DefaultValue("200ms") Duration redisTimeout,
+    @DefaultValue("500ms") Duration redisTimeout,
     Limit catalogRead,
     Limit orderRead,
     Limit orderWrite) {

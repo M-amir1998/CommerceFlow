@@ -4,7 +4,7 @@ Event-driven e-commerce microservices platform built with Java 21 and Spring Boo
 learning and portfolio project: the goal is a backend whose transactional correctness, failure
 handling and engineering trade-offs can be explained, reproduced and tested independently.
 
-> **Status: early development (milestone 14 of 16).** Catalog, inventory, order and a simulated
+> **Status: early development (milestone 15 of 16).** Catalog, inventory, order and a simulated
 > payment service run on PostgreSQL. A transactional outbox, idempotent Kafka consumers and DLQs
 > connect them. The checkout saga (reserve, authorize, commit stock, capture, confirm, with
 > compensation and manual review) runs **end to end across the real services**: an automated suite
@@ -16,8 +16,10 @@ handling and engineering trade-offs can be explained, reproduced and tested inde
 > command (`scripts/demo.sh`), and with `scripts/observe.sh` every checkout is one trace across all
 > services, next to Prometheus metrics and Grafana dashboards. Failure drills kill and restart
 > services and freeze the broker and the database, then check that nobody was charged twice and no
-> stock was lost. Still to come: load tests and Kubernetes. [PROJECT_STATUS.md](PROJECT_STATUS.md) lists what is
-> VALIDATED and with which evidence. No benchmarks have been run.
+> stock was lost. k6 load studies measure where it saturates on a laptop (and found a relay bug
+> that stalled the outbox under large backlogs, now fixed). Still to come: Kubernetes and the
+> release gate. [PROJECT_STATUS.md](PROJECT_STATUS.md) lists what is
+> VALIDATED and with which evidence. Benchmark numbers are laptop measurements, not capacity claims.
 
 ## The problem
 
@@ -197,7 +199,7 @@ Jenkinsfile                CI pipeline (Jenkins only)
 
 - [Project status](PROJECT_STATUS.md): what is implemented, validated or blocked, with evidence
 - [Implementation plan](docs/development/IMPLEMENTATION_PLAN.md) and [next steps](docs/development/NEXT_STEPS.md)
-- [Architecture overview](docs/architecture/overview.md), [catalog service](docs/architecture/catalog-service.md), [inventory service](docs/architecture/inventory-service.md), [order service](docs/architecture/order-service.md), [payments](docs/architecture/payment-service.md), [checkout saga](docs/architecture/checkout-saga.md), [notifications](docs/architecture/notification-worker.md), [security](docs/architecture/security.md), [gateway](docs/architecture/gateway.md), [caching](docs/architecture/caching.md), [resilience](docs/architecture/resilience.md), [observability](docs/observability/README.md), [failure drills](docs/reliability/failure-drills.md), [DLQ redrive](docs/operations/dlq-redrive.md), [messaging](docs/architecture/messaging.md) and [dependency matrix](docs/architecture/dependency-matrix.md)
+- [Architecture overview](docs/architecture/overview.md), [catalog service](docs/architecture/catalog-service.md), [inventory service](docs/architecture/inventory-service.md), [order service](docs/architecture/order-service.md), [payments](docs/architecture/payment-service.md), [checkout saga](docs/architecture/checkout-saga.md), [notifications](docs/architecture/notification-worker.md), [security](docs/architecture/security.md), [gateway](docs/architecture/gateway.md), [caching](docs/architecture/caching.md), [resilience](docs/architecture/resilience.md), [observability](docs/observability/README.md), [failure drills](docs/reliability/failure-drills.md), [DLQ redrive](docs/operations/dlq-redrive.md), [load studies](docs/benchmarks/checkout-load.md), [messaging](docs/architecture/messaging.md) and [dependency matrix](docs/architecture/dependency-matrix.md)
 - [Architecture decision records](docs/adr/)
 - [Jenkins CI](docs/ci/jenkins.md)
 - [Contributing](CONTRIBUTING.md) and [security policy](SECURITY.md)

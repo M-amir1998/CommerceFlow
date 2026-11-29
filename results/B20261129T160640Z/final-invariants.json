@@ -1,0 +1,301 @@
+{
+  "B20261129T160640Z-IDEM": {
+    "orders": 5,
+    "states": {
+      "CONFIRMED": 5
+    },
+    "stock": {
+      "initial": 1000000,
+      "on_hand": 999995,
+      "reserved": 0
+    },
+    "captures": 5,
+    "orders_captured_more_than_once": 0,
+    "checks": {
+      "no_duplicate_capture": true,
+      "captures_equal_confirmed": true,
+      "stock_conserved": true,
+      "nothing_left_reserved": true,
+      "never_oversold": true
+    },
+    "completion_ms": {
+      "count": 5,
+      "p50": 2829.0,
+      "p95": 3320.4,
+      "p99": 3321.7,
+      "max": 3322.0
+    }
+  },
+  "B20261129T160640Z-L10P1": {
+    "orders": 1210,
+    "states": {
+      "CONFIRMED": 1210
+    },
+    "stock": {
+      "initial": 1000000,
+      "on_hand": 998790,
+      "reserved": 0
+    },
+    "captures": 1210,
+    "orders_captured_more_than_once": 0,
+    "checks": {
+      "no_duplicate_capture": true,
+      "captures_equal_confirmed": true,
+      "stock_conserved": true,
+      "nothing_left_reserved": true,
+      "never_oversold": true
+    },
+    "completion_ms": {
+      "count": 1210,
+      "p50": 93398.0,
+      "p95": 98806.6,
+      "p99": 99980.1,
+      "max": 100403.0
+    }
+  },
+  "B20261129T160640Z-L25P1": {
+    "orders": 2050,
+    "states": {
+      "CONFIRMED": 2050
+    },
+    "stock": {
+      "initial": 1000000,
+      "on_hand": 997950,
+      "reserved": 0
+    },
+    "captures": 2050,
+    "orders_captured_more_than_once": 0,
+    "checks": {
+      "no_duplicate_capture": true,
+      "captures_equal_confirmed": true,
+      "stock_conserved": true,
+      "nothing_left_reserved": true,
+      "never_oversold": true
+    },
+    "completion_ms": {
+      "count": 2050,
+      "p50": 119890.0,
+      "p95": 136966.1,
+      "p99": 139933.1,
+      "max": 141598.0
+    }
+  },
+  "B20261129T160640Z-L50P1": {
+    "orders": 2277,
+    "states": {
+      "CONFIRMED": 2277
+    },
+    "stock": {
+      "initial": 1000000,
+      "on_hand": 997723,
+      "reserved": 0
+    },
+    "captures": 2277,
+    "orders_captured_more_than_once": 0,
+    "checks": {
+      "no_duplicate_capture": true,
+      "captures_equal_confirmed": true,
+      "stock_conserved": true,
+      "nothing_left_reserved": true,
+      "never_oversold": true
+    },
+    "completion_ms": {
+      "count": 2277,
+      "p50": 110615.0,
+      "p95": 128817.4,
+      "p99": 130891.0,
+      "max": 132361.0
+    }
+  },
+  "B20261129T160640Z-L100P1": {
+    "orders": 2625,
+    "states": {
+      "CONFIRMED": 2625
+    },
+    "stock": {
+      "initial": 1000000,
+      "on_hand": 997375,
+      "reserved": 0
+    },
+    "captures": 2625,
+    "orders_captured_more_than_once": 0,
+    "checks": {
+      "no_duplicate_capture": true,
+      "captures_equal_confirmed": true,
+      "stock_conserved": true,
+      "nothing_left_reserved": true,
+      "never_oversold": true
+    },
+    "completion_ms": {
+      "count": 2625,
+      "p50": 292636.0,
+      "p95": 312558.0,
+      "p99": 314108.6,
+      "max": 315001.0
+    }
+  },
+  "B20261129T160640Z-L10P2": {
+    "orders": 2496,
+    "states": {
+      "CONFIRMED": 2496
+    },
+    "stock": {
+      "initial": 1000000,
+      "on_hand": 997504,
+      "reserved": 0
+    },
+    "captures": 2496,
+    "orders_captured_more_than_once": 0,
+    "checks": {
+      "no_duplicate_capture": true,
+      "captures_equal_confirmed": true,
+      "stock_conserved": true,
+      "nothing_left_reserved": true,
+      "never_oversold": true
+    },
+    "completion_ms": {
+      "count": 2496,
+      "p50": 108454.0,
+      "p95": 121626.0,
+      "p99": 126286.3,
+      "max": 127215.0
+    }
+  },
+  "B20261129T160640Z-L25P2": {
+    "orders": 3330,
+    "states": {
+      "CONFIRMED": 3330
+    },
+    "stock": {
+      "initial": 1000000,
+      "on_hand": 996670,
+      "reserved": 0
+    },
+    "captures": 3330,
+    "orders_captured_more_than_once": 0,
+    "checks": {
+      "no_duplicate_capture": true,
+      "captures_equal_confirmed": true,
+      "stock_conserved": true,
+      "nothing_left_reserved": true,
+      "never_oversold": true
+    },
+    "completion_ms": {
+      "count": 3330,
+      "p50": 170545.5,
+      "p95": 186253.8,
+      "p99": 191343.2,
+      "max": 192026.0
+    }
+  },
+  "B20261129T160640Z-L50P2": {
+    "orders": 3665,
+    "states": {
+      "CONFIRMED": 3665
+    },
+    "stock": {
+      "initial": 1000000,
+      "on_hand": 996335,
+      "reserved": 0
+    },
+    "captures": 3665,
+    "orders_captured_more_than_once": 0,
+    "checks": {
+      "no_duplicate_capture": true,
+      "captures_equal_confirmed": true,
+      "stock_conserved": true,
+      "nothing_left_reserved": true,
+      "never_oversold": true
+    },
+    "completion_ms": {
+      "count": 3665,
+      "p50": 215752.0,
+      "p95": 233619.0,
+      "p99": 236068.9,
+      "max": 237050.0
+    }
+  },
+  "B20261129T160640Z-L100P2": {
+    "orders": 3688,
+    "states": {
+      "CONFIRMED": 3688
+    },
+    "stock": {
+      "initial": 1000000,
+      "on_hand": 996312,
+      "reserved": 0
+    },
+    "captures": 3688,
+    "orders_captured_more_than_once": 0,
+    "checks": {
+      "no_duplicate_capture": true,
+      "captures_equal_confirmed": true,
+      "stock_conserved": true,
+      "nothing_left_reserved": true,
+      "never_oversold": true
+    },
+    "completion_ms": {
+      "count": 3688,
+      "p50": 155702.0,
+      "p95": 173648.0,
+      "p99": 175068.2,
+      "max": 176326.0
+    }
+  },
+  "B20261129T160640Z-LIM": {
+    "orders": 461,
+    "states": {
+      "FAILED": 361,
+      "CONFIRMED": 100
+    },
+    "stock": {
+      "initial": 100,
+      "on_hand": 0,
+      "reserved": 0
+    },
+    "captures": 100,
+    "orders_captured_more_than_once": 0,
+    "checks": {
+      "no_duplicate_capture": true,
+      "captures_equal_confirmed": true,
+      "stock_conserved": true,
+      "nothing_left_reserved": true,
+      "never_oversold": true
+    },
+    "completion_ms": {
+      "count": 100,
+      "p50": 14765.5,
+      "p95": 15320.5,
+      "p99": 15383.3,
+      "max": 15410.0
+    }
+  },
+  "B20261129T160640Z-REC": {
+    "orders": 6294,
+    "states": {
+      "FAILED": 6254,
+      "CONFIRMED": 40
+    },
+    "stock": {
+      "initial": 1000000,
+      "on_hand": 999960,
+      "reserved": 0
+    },
+    "captures": 40,
+    "orders_captured_more_than_once": 0,
+    "checks": {
+      "no_duplicate_capture": true,
+      "captures_equal_confirmed": true,
+      "stock_conserved": true,
+      "nothing_left_reserved": true,
+      "never_oversold": true
+    },
+    "completion_ms": {
+      "count": 40,
+      "p50": 1830732.5,
+      "p95": 1874899.6,
+      "p99": 1875081.9,
+      "max": 1875119.0
+    }
+  }
+}

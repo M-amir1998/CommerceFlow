@@ -53,6 +53,15 @@ public class OutboxStore {
    * later messages overtake it. This is sound because one aggregate's messages are written by
    * transactions that are already serialized by the aggregate's row lock, so {@code seq} order
    * equals commit order.
+   *
+   * <p><b>Cost:</b> the eligible messages are the head (lowest {@code seq}) of each aggregate's
+   * unpublished messages: one ordered pass over the {@code (aggregate_id, seq)} partial index,
+   * computed once, of which at most {@code limit} ids are then locked by primary key. Linear in the
+   * backlog. The earlier {@code NOT EXISTS} form was correct but, with statistics that still
+   * described an empty backlog, PostgreSQL ran it as a nested loop over the whole index per row:
+   * 33.6 s for a 12,000-message backlog (beyond the 5 s statement timeout, so the relay stalled
+   * when it was most needed), against 17 ms for this form on the same data (see
+   * docs/benchmarks/checkout-load.md).
    */
   public List<ClaimedMessage> claim(Instant now, Instant leaseUntil, int limit) {
     return jdbc
@@ -60,16 +69,21 @@ public class OutboxStore {
             """
             WITH candidates AS (
                 SELECT o.id FROM outbox_message o
-                WHERE o.status = 'PENDING'
-                  AND o.next_attempt_at <= :now
+                WHERE o.id = ANY (ARRAY(
+                        SELECT h.id FROM (
+                            SELECT DISTINCT ON (aggregate_id) id, seq, status, next_attempt_at,
+                                   lease_until
+                            FROM outbox_message
+                            WHERE status <> 'PUBLISHED'
+                            ORDER BY aggregate_id, seq) h
+                        WHERE h.status = 'PENDING'
+                          AND h.next_attempt_at <= :now
+                          AND (h.lease_until IS NULL OR h.lease_until < :now)
+                        ORDER BY h.seq
+                        LIMIT :limit))
+                  AND o.status = 'PENDING'
                   AND (o.lease_until IS NULL OR o.lease_until < :now)
-                  AND NOT EXISTS (
-                      SELECT 1 FROM outbox_message p
-                      WHERE p.aggregate_id = o.aggregate_id
-                        AND p.seq < o.seq
-                        AND p.status <> 'PUBLISHED')
                 ORDER BY o.seq
-                LIMIT :limit
                 FOR UPDATE OF o SKIP LOCKED)
             UPDATE outbox_message m
             SET lease_until = :leaseUntil, attempts = m.attempts + 1

@@ -1,0 +1,33 @@
+{
+  "run_id": "B20261129T143319Z",
+  "profile": "smoke",
+  "profile_settings": {
+    "levels": [
+      10
+    ],
+    "passes": 1,
+    "duration": "20s",
+    "limited": [
+      20,
+      50,
+      20
+    ],
+    "idempotency": [
+      6,
+      2,
+      3
+    ],
+    "recovery": null
+  },
+  "command": "python benchmarks/run_benchmarks.py --profile smoke --studies limited",
+  "started_utc": "2026-11-29T14:33:22.082215+00:00",
+  "synthetic_data": true,
+  "payment_provider": "simulated",
+  "customer": "one synthetic service account (client credentials)",
+  "gateway_rate_limits": "raised for the run, restored afterwards",
+  "ended_utc": "2026-11-29T14:36:01.855970+00:00",
+  "studies": [
+    "limited"
+  ],
+  "plots": []
+}

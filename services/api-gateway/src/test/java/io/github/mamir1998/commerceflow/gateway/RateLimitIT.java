@@ -171,7 +171,7 @@ class RateLimitIT extends GatewayTestBase {
 
     assertThat(count("order-write", "degraded_rejected")).isEqualTo(rejected + 1);
     assertThat(count("catalog-read", "degraded_allowed")).isEqualTo(allowed + 1);
-    assertThat(properties.redisTimeout()).isEqualTo(Duration.ofMillis(200));
+    assertThat(properties.redisTimeout()).isEqualTo(Duration.ofMillis(500));
   }
 
   private HttpResponse<String> placeOrder(String token) throws Exception {

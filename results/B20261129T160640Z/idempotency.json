@@ -1,0 +1,70 @@
+{
+  "clients": 20,
+  "keys": 5,
+  "repeat": 10,
+  "sku": "B20261129T160640Z-IDEM",
+  "k6": {
+    "exit_code": 0,
+    "started": 1795970151.023569,
+    "ended": 1795970152.8808503,
+    "seconds": 1.9,
+    "requests": 221,
+    "accepted_202": 196,
+    "rejected_4xx": 20,
+    "rate_limited_429": 0,
+    "failed_5xx": 4,
+    "transport_errors": 0,
+    "idempotent_same_order": 176,
+    "idempotent_other_order": 0,
+    "idempotent_conflict_409": 20,
+    "gateway_during_run": {
+      "ratelimit order-write allowed": 220,
+      "http 200": 3,
+      "http 202": 196,
+      "http 503": 4,
+      "http 409": 20
+    },
+    "non_202_by_status": {
+      "409": 20,
+      "503": 4
+    },
+    "accept_latency_ms": {
+      "count": 196,
+      "med": 80.5,
+      "p(95)": 109.3,
+      "p(99)": 179.9,
+      "max": 188.4
+    },
+    "k6_iteration_duration_s": 0.788
+  },
+  "invariants": {
+    "orders": 5,
+    "states": {
+      "CONFIRMED": 5
+    },
+    "stock": {
+      "initial": 1000000,
+      "on_hand": 999995,
+      "reserved": 0
+    },
+    "captures": 5,
+    "orders_captured_more_than_once": 0,
+    "checks": {
+      "no_duplicate_capture": true,
+      "captures_equal_confirmed": true,
+      "stock_conserved": true,
+      "nothing_left_reserved": true,
+      "never_oversold": true,
+      "one_order_per_key": true,
+      "no_repeat_returned_another_order": true,
+      "every_mismatch_refused_409": true
+    },
+    "completion_ms": {
+      "count": 5,
+      "p50": 2829.0,
+      "p95": 3320.4,
+      "p99": 3321.7,
+      "max": 3322.0
+    }
+  }
+}

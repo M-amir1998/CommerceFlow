@@ -1,0 +1,70 @@
+{
+  "stock": 20,
+  "attempts": 50,
+  "vus": 20,
+  "sku": "B20261129T143635Z-LIM",
+  "k6": {
+    "exit_code": 0,
+    "started": 1795963124.3445892,
+    "ended": 1795963131.5882251,
+    "seconds": 7.2,
+    "requests": 51,
+    "accepted_202": 44,
+    "rejected_4xx": 0,
+    "rate_limited_429": 0,
+    "failed_5xx": 6,
+    "transport_errors": 0,
+    "idempotent_same_order": 0,
+    "idempotent_other_order": 0,
+    "idempotent_conflict_409": 0,
+    "gateway_during_run": {
+      "ratelimit order-write allowed": 44,
+      "ratelimit order-write degraded_rejected": 6,
+      "http 200": 5,
+      "http 202": 44,
+      "http 503": 6
+    },
+    "non_202_by_status": {
+      "503": 6
+    },
+    "accept_latency_ms": {
+      "count": 44,
+      "med": 1186.3,
+      "p(95)": 2093.0,
+      "p(99)": 2169.3,
+      "max": 2189.3
+    },
+    "k6_iteration_duration_s": 1.181
+  },
+  "drain_s": 3.4,
+  "unfinished": 0,
+  "invariants": {
+    "orders": 44,
+    "states": {
+      "CONFIRMED": 20,
+      "FAILED": 24
+    },
+    "stock": {
+      "initial": 20,
+      "on_hand": 0,
+      "reserved": 0
+    },
+    "captures": 20,
+    "orders_captured_more_than_once": 0,
+    "checks": {
+      "no_duplicate_capture": true,
+      "captures_equal_confirmed": true,
+      "stock_conserved": true,
+      "nothing_left_reserved": true,
+      "never_oversold": true,
+      "exactly_stock_confirmed_when_settled": null
+    },
+    "completion_ms": {
+      "count": 20,
+      "p50": 4193.5,
+      "p95": 4829.6,
+      "p99": 4944.3,
+      "max": 4973.0
+    }
+  }
+}

@@ -103,6 +103,45 @@ class OutboxRelayIT {
     return id;
   }
 
+  /**
+   * Regression (found by the load test): with a large backlog and statistics from an empty table,
+   * the old claim query took 33.6 s (nested loop over the whole index per row) and the relay
+   * stalled behind the 5 s statement timeout. The claim must stay fast and still return only the
+   * head of each aggregate.
+   */
+  @Test
+  void claimingFromALargeBacklogIsFastAndReturnsOnlyAggregateHeads() {
+    jdbc.sql("ANALYZE outbox_message").update(); // statistics of an empty table, as in production
+    jdbc.sql(
+            """
+            INSERT INTO outbox_message (id, aggregate_type, aggregate_id, aggregate_version,
+                message_type, schema_version, topic, message_key, payload, correlation_id, status,
+                attempts, next_attempt_at, created_at)
+            SELECT gen_random_uuid(), 'Order', a.id, v, 'CommitInventory', 1, :topic, a.id::text,
+                   '{}'::jsonb, a.id, 'PENDING', 0, :due, :due
+            FROM (SELECT gen_random_uuid() AS id FROM generate_series(1, 4000)) a,
+                 generate_series(1, 3) v
+            """)
+        .param("topic", topic)
+        .param(
+            "due",
+            java.time.OffsetDateTime.ofInstant(
+                clock.instant().minusSeconds(60), java.time.ZoneOffset.UTC))
+        .update();
+
+    long start = System.nanoTime();
+    List<OutboxStore.ClaimedMessage> claimed =
+        tx.execute(s -> store.claim(clock.instant(), clock.instant().plusSeconds(60), 100));
+    java.time.Duration took = java.time.Duration.ofNanos(System.nanoTime() - start);
+
+    assertThat(claimed).hasSize(100);
+    assertThat(claimed).extracting(OutboxStore.ClaimedMessage::aggregateVersion).containsOnly(1L);
+    assertThat(claimed).extracting(OutboxStore.ClaimedMessage::aggregateId).doesNotHaveDuplicates();
+    assertThat(took)
+        .as("claim from 12,000 pending rows")
+        .isLessThan(java.time.Duration.ofSeconds(2));
+  }
+
   private void drain() {
     for (int i = 0; i < 100 && relay.relayOnce() > 0; i++) {
       // keep relaying until nothing is due

@@ -8,6 +8,8 @@ if [[ -z "${JAVA_HOME:-}" && -d .local ]]; then
   JAVA_HOME="$(find "$ROOT/.local" -maxdepth 1 -type d -name 'jdk-21*' | head -1)"
   export JAVA_HOME
 fi
-./mvnw -q -DskipTests package
+# clean: without it, a changed library (e.g. libs/messaging) is not repackaged into the service jars
+# (the jar plugin only rebuilds when the module's own classes change) and images silently go stale.
+./mvnw -q -DskipTests clean package
 docker compose --profile demo build
 docker image ls 'commerceflow/*' --format '{{.Repository}}:{{.Tag}}  {{.Size}}'

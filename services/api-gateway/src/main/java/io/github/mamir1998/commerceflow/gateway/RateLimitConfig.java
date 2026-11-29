@@ -29,9 +29,9 @@ class RateLimitConfig {
 
   /**
    * Opens the Redis connection at startup. Otherwise the first decision also pays for connecting
-   * and authenticating, which exceeded the 200 ms deadline in the Compose stack: the first catalog
-   * read failed open, and the first order write would have been refused (fail closed). If Redis is
-   * down at startup, the gateway still starts; decisions then follow the failure policy.
+   * and authenticating, which exceeded the then 200 ms deadline in the Compose stack: the first
+   * catalog read failed open, and the first order write would have been refused (fail closed). If
+   * Redis is down at startup, the gateway still starts; decisions then follow the failure policy.
    */
   @Bean
   ApplicationRunner warmRateLimiterConnection(ReactiveStringRedisTemplate redis) {

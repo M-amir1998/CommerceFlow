@@ -70,7 +70,7 @@ The limit is global, not per instance.
   id or IP address is stored. Each key expires once its bucket would be full again.
 - `X-Forwarded-For` is **not** trusted: any client can set it. Behind a proxy, enable
   forwarded-header handling explicitly; otherwise all clients would share the proxy's bucket.
-- Redis deadline: 200 ms per decision. Metric: `gateway.ratelimit.decisions{policy, result}`
+- Redis deadline: 500 ms per decision (`GATEWAY_RL_REDIS_TIMEOUT`; raised from 200 ms after a measured burst refused valid orders, see docs/benchmarks/checkout-load.md). Metric: `gateway.ratelimit.decisions{policy, result}`
   with `result` = `allowed`, `limited`, `degraded_allowed` or `degraded_rejected`.
 
 ## Request ids

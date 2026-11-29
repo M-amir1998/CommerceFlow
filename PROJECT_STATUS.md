@@ -8,7 +8,7 @@ working, with evidence), **BLOCKED** (cannot run; prerequisite named), **PLANNED
 | Repository | https://github.com/M-amir1998/CommerceFlow |
 | Version | 0.1.0-SNAPSHOT (no release tagged) |
 | Branch | `main` |
-| Current milestone | 14 (benchmarks) next; milestone 13 complete |
+| Current milestone | 15 (Kubernetes and Jenkins hardening) next; milestone 14 complete |
 | Last verified remote SHA | see the Git verification log below |
 | Tested OS | Windows 11 Pro 10.0.26300, Git Bash and Windows PowerShell 5.1 |
 | Hardware | 12 logical CPUs, 15.6 GiB RAM, about 70 GiB free disk |
@@ -33,7 +33,7 @@ working, with evidence), **BLOCKED** (cannot run; prerequisite named), **PLANNED
 | 11 | Compose and profiles | VALIDATED (local) | Six non-root images from one Dockerfile; `demo` profile: 10 containers healthy in about 2 min, about 2.6 GiB in use; `scripts/demo` places an order through the gateway with real Keycloak tokens to CONFIRMED (stock, ledger, notification checked). The real stack exposed a gateway DNS-cache defect, which is fixed, with a regression test and a recreate drill (recovered 2 s after healthy). `core` profile: configuration only. PowerShell scripts: parse-checked; `demo.ps1` run once (see `docs/development/local-stack.md`) |
 | 12 | Observability | VALIDATED (local) | Prometheus endpoint in every service (gateway on an unpublished management port), bounded-label business metrics, OpenTelemetry traces carried across the outbox and Kafka, ECS JSON logs with trace ids, `compose.observe.yaml` (Prometheus, Grafana with 5 provisioned dashboards, Jaeger), 8 alert rules (`promtool` checked), runbooks and SLO definitions. Real run: one checkout = one trace over 6 services (61 spans for a compensation); screenshots in `docs/observability/evidence.md`. `TracePropagationTest` (3), `ObservabilityIT` (2). Alerts not yet seen firing (milestone 13) |
 | 13 | Failure drills and acceptance | VALIDATED (local) | `FailureDrillsIT` 7/7 on real processes: payment, inventory and order service killed and restarted, Kafka and PostgreSQL frozen, slow provider, saga budget exhausted. Safety (charged once, stock conserved) and liveness checked separately; recovery times recorded. Every specification scenario is mapped to a test (`docs/reliability/failure-drills.md`). DLQ redrive tool with audit (`DlqRedriveIT` 3, `DlqRedriveTest` 2). Alerts seen firing on the observe stack (`MessagesDeadLettered`, `StuckOrders`). Fixed: hung requests on a frozen database (JDBC socket timeout) and a dead-letter alert that missed the first dead letter |
-| 14 | Benchmarks | PLANNED | |
+| 14 | Benchmarks | VALIDATED (local) | k6 2.4 harness with resource guard, quiescence between studies, database-timestamp completion times and independent invariants (`benchmarks/`). Three full runs recorded in `results/`. Fixed run: acceptance peaks at 37 to 54 orders/s; completion is CPU-bound in order-service; limited stock confirms exactly 100 of 100; idempotency exact; a 30 s broker freeze under load fully recovers (6,551 of 6,551 confirmed). The SLOs are missed under sustained load (reported). Found and fixed: outbox claim query 33.6 s to 17 ms on a 12,000-message backlog (the relay had stalled), rate-limit deadline too tight, stale jars without `clean`. `docs/benchmarks/checkout-load.md` |
 | 15 | Kubernetes and Jenkins hardening | PLANNED | |
 | 16 | Docs, assets and release | PLANNED | |
 
@@ -86,7 +86,7 @@ working, with evidence), **BLOCKED** (cannot run; prerequisite named), **PLANNED
 | Compose stack and images | VALIDATED (local) | `docs/development/local-stack.md` |
 | Helm | PLANNED | milestone 15 |
 | Security scans, SBOM | PLANNED | |
-| Benchmarks | PARTIAL | Catalog SQL index study (`docs/benchmarks/catalog-query-plans.md`) and cache vs database latency (`docs/benchmarks/cache-latency.md`). No load tests through the gateway yet (milestone 14). |
+| Benchmarks | VALIDATED (local) | Catalog SQL index study, cache vs database latency, and checkout load and recovery studies (`docs/benchmarks/checkout-load.md`, raw summaries in `results/B2026*`). Laptop numbers only |
 
 ## Test counts (latest local run)
 
@@ -99,7 +99,7 @@ working, with evidence), **BLOCKED** (cannot run; prerequisite named), **PLANNED
 | Contract tests (contracts/events) | 86 | 0 | 0 | `./mvnw -pl contracts/events verify` |
 | Real Kafka broker smoke (contracts/events) | 1 | 0 | 0 | `./mvnw -Pintegration -pl contracts/events verify` |
 | Unit (libs/messaging; failure classification, trace propagation with the real OpenTelemetry bridge) | 5 | 0 | 0 | `./mvnw -pl libs/messaging test` |
-| Outbox relay, real PostgreSQL and Kafka (libs/messaging) | 6 | 0 | 0 | `./mvnw -Pintegration -pl contracts/events,libs/messaging verify` |
+| Outbox relay, real PostgreSQL and Kafka (libs/messaging; includes the 12,000-message claim regression) | 7 | 0 | 0 | `./mvnw -Pintegration -pl contracts/events,libs/messaging verify` |
 | Unit + WireMock + ArchUnit (order-service) | 60 | 0 | 0 | `./mvnw -pl services/order-service verify` |
 | Integration, Testcontainers PostgreSQL and Kafka (order-service) | 35 | 0 | 0 |
 | Unit + ArchUnit (payment-service) | 12 | 0 | 0 | `./mvnw -pl services/payment-service verify` |
@@ -199,7 +199,8 @@ branches (104/131). Reported but not gated until a baseline exists across busine
 | 10b | `07e858f` feat(resilience): add bounded caching and rate limiting | yes | yes | `07e858f` = `origin/main` |
 | 11 | `25ab04c` feat(deployment): add reproducible resource-bounded local stack | yes | yes | `25ab04c` = `origin/main` |
 | 12 | `3564318` feat(observability): instrument checkout and infrastructure | yes | yes | `3564318` = `origin/main` |
-| 13 | see `git log` (subject `test(reliability): verify checkout under concurrent failures`) | pending | pending | pending |
+| 13 | `67363b8` test(reliability): verify checkout under concurrent failures | yes | yes | `67363b8` = `origin/main` |
+| 14 | see `git log` (subject `feat(benchmarks): add reproducible checkout load and recovery studies`) | pending | pending | pending |
 
 ## Blockers
 

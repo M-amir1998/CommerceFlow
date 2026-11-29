@@ -22,7 +22,7 @@ success, such as an order that was never stored or a price that was never checke
 | api-gateway | Upstream connection pool | FIXED, 200 connections, 2 s acquire timeout | Request fails as 504 |
 | | Request body / headers | 64 KB / 16 KB | Refused before any upstream call (413 for bodies, tested) |
 | | Rate limits (token buckets in Redis) | catalog-read 60 burst, 30/s per client address; order-read 60, 20/s per subject; order-write 10, 1/s per subject | 429 with `Retry-After` |
-| | Redis deadline | 200 ms | Per-policy fail-open or fail-closed |
+| | Redis deadline | 500 ms (was 200 ms; raised after the load test) | Per-policy fail-open or fail-closed |
 | HTTP services (Tomcat) | Worker threads | 50 (`SERVER_MAX_THREADS`) | Further requests wait in accept-count |
 | | Accept queue / connections | 50 / 500 | Connection refused beyond them |
 | | Request body for forms / swallowed upload | 64 KB | Rejected |

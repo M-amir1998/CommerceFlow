@@ -1,0 +1,66 @@
+{
+  "run_id": "B20261129T151358Z",
+  "profile": "smoke",
+  "profile_settings": {
+    "levels": [
+      10
+    ],
+    "passes": 1,
+    "duration": "20s",
+    "limited": [
+      20,
+      50,
+      20
+    ],
+    "idempotency": [
+      6,
+      2,
+      3
+    ],
+    "recovery": null
+  },
+  "command": "python benchmarks/run_benchmarks.py --profile smoke --studies limited",
+  "started_utc": "2026-11-29T15:13:58.901587+00:00",
+  "synthetic_data": true,
+  "payment_provider": "simulated",
+  "customer": "one synthetic service account (client credentials)",
+  "gateway_rate_limits": "raised for the run, restored afterwards",
+  "warmup": {
+    "exit_code": 0,
+    "started": 1795965279.5759716,
+    "ended": 1795965301.6333208,
+    "seconds": 22.1,
+    "requests": 140,
+    "accepted_202": 138,
+    "rejected_4xx": 0,
+    "rate_limited_429": 0,
+    "failed_5xx": 1,
+    "transport_errors": 0,
+    "idempotent_same_order": 0,
+    "idempotent_other_order": 0,
+    "idempotent_conflict_409": 0,
+    "gateway_during_run": {
+      "ratelimit order-write allowed": 138,
+      "ratelimit order-write degraded_rejected": 1,
+      "http 200": 4,
+      "http 202": 138,
+      "http 503": 1
+    },
+    "non_202_by_status": {
+      "503": 1
+    },
+    "accept_latency_ms": {
+      "count": 138,
+      "med": 1083.8,
+      "p(95)": 6695.1,
+      "p(99)": 6960.3,
+      "max": 7090.8
+    },
+    "k6_iteration_duration_s": 1.451
+  },
+  "ended_utc": "2026-11-29T15:16:11.181583+00:00",
+  "studies": [
+    "limited"
+  ],
+  "plots": []
+}

@@ -16,8 +16,8 @@ spring:
       host: ${REDIS_HOST:127.0.0.1}
       port: ${REDIS_PORT:6379}
       password: ${REDIS_PASSWORD:}
-      timeout: 200ms
-      connect-timeout: 200ms
+      timeout: ${GATEWAY_RL_REDIS_TIMEOUT:500ms}
+      connect-timeout: 500ms
 
   cloud:
     gateway:
@@ -58,7 +58,11 @@ commerceflow:
   gateway:
     rate-limit:
       enabled: ${GATEWAY_RATE_LIMIT_ENABLED:true}
-      redis-timeout: 200ms
+      # Decision deadline. A Redis round trip takes about 2 ms, but under a burst a 1-CPU gateway
+      # delayed replies beyond 200 ms and refused valid orders (fail closed); see
+      # docs/benchmarks/checkout-load.md. A down Redis still fails at once (connection refused) or
+      # at this deadline (unresponsive).
+      redis-timeout: ${GATEWAY_RL_REDIS_TIMEOUT:500ms}
       # Token buckets: capacity = burst, refill-per-second = sustained rate.
       catalog-read:
         capacity: ${GATEWAY_RL_CATALOG_CAPACITY:60}

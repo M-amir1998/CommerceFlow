@@ -42,9 +42,11 @@ class HttpCatalogClientTest {
   @BeforeEach
   void setUp() {
     catalog.resetAll();
+    // A realistic read timeout for the normal cases. A 300 ms one made the first (cold-JVM) test
+    // flaky: the timeout fired while Jackson was still loading during the body read.
     client =
         new HttpCatalogClient(
-            URI.create(catalog.baseUrl()), Duration.ofMillis(500), Duration.ofMillis(300));
+            URI.create(catalog.baseUrl()), Duration.ofMillis(500), Duration.ofSeconds(2));
   }
 
   @Test
@@ -88,9 +90,12 @@ class HttpCatalogClientTest {
     catalog.stubFor(
         get(urlPathEqualTo("/api/v1/products/lookup"))
             .willReturn(aResponse().withFixedDelay(2_000).withBody("{\"items\": []}")));
+    HttpCatalogClient impatient =
+        new HttpCatalogClient(
+            URI.create(catalog.baseUrl()), Duration.ofMillis(500), Duration.ofMillis(300));
 
     long start = System.nanoTime();
-    assertThatThrownBy(() -> client.quote(List.of(Sku.of("MUG-1"))))
+    assertThatThrownBy(() -> impatient.quote(List.of(Sku.of("MUG-1"))))
         .isInstanceOf(CatalogUnavailableException.class);
     assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofMillis(1_500));
   }
