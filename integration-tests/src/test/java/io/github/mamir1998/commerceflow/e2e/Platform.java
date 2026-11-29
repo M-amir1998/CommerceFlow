@@ -167,9 +167,6 @@ final class Platform implements AutoCloseable {
               "http://127.0.0.1:" + ports.get("order"),
               "MANAGEMENT_PORT",
               Integer.toString(ServiceProcess.freePort())));
-      for (ServiceProcess s : services.values()) {
-        s.awaitReady();
-      }
     } catch (Exception | Error e) {
       close();
       throw e;
@@ -291,6 +288,10 @@ final class Platform implements AutoCloseable {
     modules.put(name, module);
     environments.put(name, all);
     services.put(name, ServiceProcess.launch(name, module, ports.get(name), all));
+    // One at a time: six JVMs starting together on a memory-starved machine (a laptop with other
+    // applications, a small CI agent) page each other out and all miss the readiness window,
+    // while each one alone starts in seconds. Sequential start costs little and removes that.
+    services.get(name).awaitReady();
   }
 
   // ---- fault injection (project-owned processes and containers only) -------------------------
