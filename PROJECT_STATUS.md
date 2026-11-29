@@ -8,7 +8,7 @@ working, with evidence), **BLOCKED** (cannot run; prerequisite named), **PLANNED
 | Repository | https://github.com/M-amir1998/CommerceFlow |
 | Version | 0.1.0-SNAPSHOT (no release tagged) |
 | Branch | `main` |
-| Current milestone | 6 complete; next is 7 (simulated payment service) |
+| Current milestone | 7 complete; next is 8 (checkout saga) |
 | Last verified remote SHA | see the Git verification log below |
 | Tested OS | Windows 11 Pro 10.0.26300, Git Bash and Windows PowerShell 5.1 |
 | Hardware | 12 logical CPUs, 15.6 GiB RAM, about 70 GiB free disk |
@@ -26,7 +26,7 @@ working, with evidence), **BLOCKED** (cannot run; prerequisite named), **PLANNED
 | 4 | Order domain and API | VALIDATED (local) | order-service: 40 unit + 17 integration tests, 0 failures, 0 skipped; SpotBugs 0. Manual jar run: health UP without Keycloak; anonymous, forged (`alg: none`) and actuator requests answered 401 |
 | 5 | Event contracts and Kafka | VALIDATED (local) | contracts/events: 86 unit + 1 real-broker IT, 0 failures; compose Kafka (KRaft) healthy with 10 topics; host listener checked with AdminClient |
 | 6 | Outbox and inbox | VALIDATED (local) | `OutboxRelayIT` (6), `OrderPublishingIT` (1), `InventoryCommandHandlerIT` (7), `InventoryMessagingIT` (4, real broker), `FailureClassificationTest` (2) |
-| 7 | Simulated payment | PLANNED | |
+| 7 | Simulated payment | VALIDATED (local) | payment-service: 12 unit + 15 integration tests (`PaymentProcessorIT` 14 against real PostgreSQL, `PaymentMessagingIT` 1 on a real broker), 0 failures; SpotBugs 0 |
 | 8 | Saga orchestration | PLANNED | |
 | 9 | Notifications, auth, gateway | PLANNED | |
 | 10 | Redis and resilience | PLANNED | |
@@ -69,7 +69,8 @@ working, with evidence), **BLOCKED** (cannot run; prerequisite named), **PLANNED
 | Dead-letter handling (poison straight to `<topic>.dlq`, safe headers, consumer continues) | VALIDATED | `poisonMessagesGoToTheDeadLetterTopicWithSafeDiagnostics` |
 | Database-outage behaviour on consumers (retry indefinitely, never DLQ) | IMPLEMENTED; classification unit-tested; live outage drill PLANNED (milestone 13) | `FailureClassificationTest` |
 | DLQ redrive tooling | PLANNED (milestone 13); manual procedure documented in messaging.md | |
-| Payment and notification services; Redis; Keycloak | PLANNED | |
+| Simulated payment: three-phase processing, provider idempotency by operation id, append-only ledger, money guards, reconciliation of crashes and ambiguous timeouts, one-time escalation | VALIDATED | `PaymentProcessorIT` (14), `PaymentRulesTest` (5), `PaymentMessagingIT` (1) |
+| Notification service; Redis; Keycloak | PLANNED | |
 | Integration tests (Testcontainers) | VALIDATED | Docker Desktop started 2026-11-28; 14 ITs pass |
 | Jenkins pipeline | IMPLEMENTED, not executed | No Jenkins controller available. Local equivalents ran (see below). |
 | Compose, Helm, images | PLANNED | |
@@ -89,7 +90,9 @@ working, with evidence), **BLOCKED** (cannot run; prerequisite named), **PLANNED
 | Unit (libs/messaging) | 2 | 0 | 0 | `./mvnw -pl libs/messaging test` |
 | Outbox relay, real PostgreSQL and Kafka (libs/messaging) | 6 | 0 | 0 | `./mvnw -Pintegration -pl contracts/events,libs/messaging verify` |
 | Unit + WireMock + ArchUnit (order-service) | 40 | 0 | 0 | `./mvnw -pl services/order-service verify` |
-| Integration, Testcontainers PostgreSQL and Kafka (order-service) | 18 | 0 | 0 | `./mvnw -Pintegration -pl services/order-service verify` |
+| Integration, Testcontainers PostgreSQL and Kafka (order-service) | 18 | 0 | 0 |
+| Unit + ArchUnit (payment-service) | 12 | 0 | 0 | `./mvnw -pl services/payment-service verify` |
+| Integration, Testcontainers PostgreSQL and Kafka (payment-service) | 15 | 0 | 0 | `./mvnw -Pintegration -pl services/payment-service verify` | `./mvnw -Pintegration -pl services/order-service verify` |
 
 Coverage (product-service, unit + integration, JaCoCo): 96.0% of lines (453/472) and 79.4% of
 branches (104/131). Reported but not gated until a baseline exists across business modules.
@@ -109,6 +112,10 @@ branches (104/131). Reported but not gated until a baseline exists across busine
 | One order per (customer, Idempotency-Key); same key with a different request gives 409 | VALIDATED (`OrderIdempotencyIT`) |
 | Client cannot set price, total, customer or status | VALIDATED (`clientsCannotSendPricesTotalsOrCustomerIds`) |
 | Customer A cannot read customer B's order | VALIDATED with test JWTs (`customersCannotSeeEachOthersOrdersButOperationsAdminsCan`) |
+| At most one successful capture per authorization, also under concurrent different capture operations | VALIDATED (`concurrentCapturesOfOneAuthorizationChargeExactlyOnce`) |
+| Capture <= authorization, refunds <= capture, no capture after void | VALIDATED (`PaymentRulesTest`, `moneyGuards...`) |
+| A crash after the provider charged never leads to a second charge | VALIDATED (`crashAfterTheProviderChargedIsReconciledToExactlyOneCapture`) |
+| A timed-out operation is UNKNOWN, never treated as failed; resolved by lookup with the same operation id | VALIDATED (`ambiguousTimeout...`, `prolongedProviderOutage...`) |
 | Stock, reservation, idempotency, saga, payment invariants | PLANNED |
 
 ## Decisions made without explicit guidance
@@ -140,6 +147,9 @@ branches (104/131). Reported but not gated until a baseline exists across busine
 - **Outbox retries forever for broker-unavailable errors** (capped backoff); only non-retryable errors become FAILED, so a long outage never strands messages.
 - **Late or invalid commands get a rejection fact, not the DLQ**, so the saga always receives an answer and the answer is stable.
 - **Consumers retry database outages indefinitely** (fixed 5 s) instead of dead-lettering healthy commands.
+- **The simulated provider keeps its own ledger table** in the payments database (conceptually external), so tests can create the "provider charged, service did not record" gap.
+- **No foreign key from payment operations to their parent**: a command naming a non-existent authorization is stored as FAILED so a re-sent command gets the same answer; guards check existence.
+- **PaymentOutcomeUnknown only after reconciliation fails repeatedly** (not on the first timeout), published once.
 - **Group id `io.github.m-amir1998.commerceflow`, package `io.github.mamir1998.commerceflow`:**
   based on a namespace the owner controls (GitHub), not an unowned domain.
 
@@ -155,7 +165,8 @@ branches (104/131). Reported but not gated until a baseline exists across busine
 | 4 | `d1161df` feat(orders): add idempotent order creation and state model | yes | yes | `d1161df` = `origin/main` |
 | 5 | `e0e82f2` feat(events): add versioned Kafka contracts and transport | yes | yes | `e0e82f2` = `origin/main`. Note: this commit left a trailing blank line in NEXT_STEPS.md (whitespace check flagged it; fixed in the next commit) |
 | 6a | `0487bad` feat(messaging): add transactional outbox relay | yes | yes | `0487bad` = `origin/main` |
-| 6b | see `git log` (subject `feat(messaging): add idempotent consumer processing`) | pending | pending | pending |
+| 6b | `84f1070` feat(messaging): add idempotent consumer processing | yes | yes | `84f1070` = `origin/main` |
+| 7 | see `git log` (subject `feat(payments): add idempotent simulated payment lifecycle`) | pending | pending | pending |
 
 ## Blockers
 

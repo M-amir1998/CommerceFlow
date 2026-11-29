@@ -4,10 +4,10 @@ Event-driven e-commerce microservices platform built with Java 21 and Spring Boo
 learning and portfolio project: the goal is a backend whose transactional correctness, failure
 handling and engineering trade-offs can be explained, reproduced and tested independently.
 
-> **Status: early development (milestone 4 of 16).** A catalog service, an inventory service
-> (concurrency-safe reservations) and an order service (idempotent, JWT-secured order placement)
-> exist on PostgreSQL. Versioned Kafka contracts and a local KRaft broker exist, but services do
-> not exchange messages yet (outbox relay, payments and the saga come next), so orders stay PENDING. [PROJECT_STATUS.md](PROJECT_STATUS.md) lists what is
+> **Status: early development (milestone 7 of 16).** Catalog, inventory, order and a simulated
+> payment service run on PostgreSQL. A transactional outbox, idempotent Kafka consumers and DLQs
+> connect them: inventory and payments execute commands and reply with facts. The checkout saga
+> that drives an order from PENDING to CONFIRMED comes next (milestone 8). [PROJECT_STATUS.md](PROJECT_STATUS.md) lists what is
 > VALIDATED and with which evidence. No benchmarks have been run.
 
 ## The problem
@@ -52,6 +52,8 @@ business effects. Details: [docs/architecture/overview.md](docs/architecture/ove
 | Inventory service: all-or-nothing, idempotent stock reservations with a global lock order; audited stock movements | Implemented. Tests show no oversell (40 buyers, 10 units), no deadlock and no duplicate holds, against real PostgreSQL |
 | Order service: `POST /orders` with `Idempotency-Key` (one order per customer and key, also under concurrency), frozen prices, 202 + Location, keyset history, JWT roles and object-level authorization, transactional outbox row | Implemented, tested against real PostgreSQL with test JWTs |
 | Event contracts: versioned envelope, 25 command/event types, JSON Schemas and examples, codec with allowlist, size limit and version gate | Implemented; contract tests and a real-broker test pass |
+| Transactional outbox relay and idempotent consumers (inbox, DLQ), shared mechanism library | Implemented; tested on a real broker, including crash windows and a paused broker |
+| Simulated payment service: idempotent authorize/capture/void/refund, append-only ledger, reconciliation of crashes and ambiguous timeouts | Implemented; tests show one charge per operation under duplicates, crashes, timeouts and races |
 | Compose file with PostgreSQL (per-service databases and non-superuser roles) and one Kafka broker (KRaft) | Implemented, started locally |
 | ArchUnit layering rules | Implemented, passing |
 | Jenkinsfile (lean stages) | Written, **not yet executed on a Jenkins controller** |
@@ -148,7 +150,9 @@ demonstrates it.
 ```text
 services/product-service   catalog service
 services/inventory-service stock and reservations
-services/order-service     orders and idempotent checkout API (more services arrive milestone by milestone)
+services/order-service     orders and idempotent checkout API
+services/payment-service   simulated payments, ledger and reconciliation
+libs/messaging             outbox relay, inbox, DLQ wiring (mechanism only, ADR 0007)
 contracts/events           message envelope, payload records, JSON Schemas, codec
 contracts/examples         one example message per type (validated by tests)
 contracts/openapi          committed OpenAPI documents, checked by contract tests
@@ -163,7 +167,7 @@ Jenkinsfile                CI pipeline (Jenkins only)
 
 - [Project status](PROJECT_STATUS.md): what is implemented, validated or blocked, with evidence
 - [Implementation plan](docs/development/IMPLEMENTATION_PLAN.md) and [next steps](docs/development/NEXT_STEPS.md)
-- [Architecture overview](docs/architecture/overview.md), [catalog service](docs/architecture/catalog-service.md), [inventory service](docs/architecture/inventory-service.md), [order service](docs/architecture/order-service.md), [messaging](docs/architecture/messaging.md) and [dependency matrix](docs/architecture/dependency-matrix.md)
+- [Architecture overview](docs/architecture/overview.md), [catalog service](docs/architecture/catalog-service.md), [inventory service](docs/architecture/inventory-service.md), [order service](docs/architecture/order-service.md), [payments](docs/architecture/payment-service.md), [messaging](docs/architecture/messaging.md) and [dependency matrix](docs/architecture/dependency-matrix.md)
 - [Architecture decision records](docs/adr/)
 - [Jenkins CI](docs/ci/jenkins.md)
 - [Contributing](CONTRIBUTING.md) and [security policy](SECURITY.md)

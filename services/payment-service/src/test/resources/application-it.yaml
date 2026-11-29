@@ -1,0 +1,20 @@
+# Integration-test profile: tests drive the processor, reconciler and relay directly.
+spring:
+  datasource:
+    hikari:
+      maximum-pool-size: 10
+
+commerceflow:
+  outbox:
+    relay-enabled: false
+  payments:
+    consumer-enabled: false
+    reconciler-enabled: false
+    backoff-base: PT1S
+    backoff-max: PT10S
+    escalate-after-attempts: 3
+
+logging:
+  level:
+    org.testcontainers: WARN
+    com.github.dockerjava: WARN

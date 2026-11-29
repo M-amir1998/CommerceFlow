@@ -8,6 +8,12 @@ All notable changes are documented here. The format follows
 
 ### Added
 
+- Simulated payment service: three-phase processing (intent, provider call outside any
+  transaction, record), a simulated provider with its own ledger, idempotency and lookup by
+  operation id, an append-only ledger (database trigger), money guards (capture <=
+  authorization, one live capture or void, refunds <= capture), reconciliation of crashes and
+  ambiguous timeouts, one-time `PaymentOutcomeUnknown` escalation, and a Kafka consumer with
+  inbox and replies through the outbox.
 - Idempotent Kafka consumers: inbox table and `InboxStore`, a shared error handler (poison
   straight to `<topic>.dlq` without stack traces, database outages retried indefinitely, others
   retried 3 times), and an inventory command listener that runs the inbox insert, the business

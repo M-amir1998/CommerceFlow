@@ -30,3 +30,4 @@ SQL
 create_service_db catalog catalog_app "${CATALOG_DB_PASSWORD:?CATALOG_DB_PASSWORD is required}"
 create_service_db inventory inventory_app "${INVENTORY_DB_PASSWORD:?INVENTORY_DB_PASSWORD is required}"
 create_service_db orders orders_app "${ORDERS_DB_PASSWORD:?ORDERS_DB_PASSWORD is required}"
+create_service_db payments payments_app "${PAYMENTS_DB_PASSWORD:?PAYMENTS_DB_PASSWORD is required}"

@@ -24,6 +24,7 @@ services:
       CATALOG_DB_PASSWORD: ${CATALOG_DB_PASSWORD:?run scripts/init-env.sh to create .env}
       INVENTORY_DB_PASSWORD: ${INVENTORY_DB_PASSWORD:?run scripts/init-env.sh to add it to .env}
       ORDERS_DB_PASSWORD: ${ORDERS_DB_PASSWORD:?run scripts/init-env.sh to add it to .env}
+      PAYMENTS_DB_PASSWORD: ${PAYMENTS_DB_PASSWORD:?run scripts/init-env.sh to add it to .env}
     command:
       - postgres
       - -c

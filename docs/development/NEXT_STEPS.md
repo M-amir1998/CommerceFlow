@@ -4,26 +4,27 @@ Updated at the end of every milestone. Start a new session by reading this file 
 `PROJECT_STATUS.md`, then run `git status`, `git log --oneline -5` and `git fetch` to compare
 with `origin/main`.
 
-## Immediately next: milestone 7 (simulated payment service)
+## Immediately next: milestone 8 (checkout saga)
 
-1. New `services/payment-service` with a `payments` database: add it to the init script,
-   `.env.example` and compose.yaml, then run `scripts/provision-databases.sh`.
-2. Simulated provider as a separate component with its own durable table (the provider ledger),
-   keyed by `operationId` (provider-side idempotency) and offering query-by-key. Scenarios are
-   chosen by amount or SKU marker: success, decline, transient failure, delay, ambiguous timeout
-   (effect applied, response lost).
-3. Payment service: `payment_operation` (intent persisted before the provider call, with a lease),
-   the provider call outside any transaction, then the result plus an outbox fact in one
-   transaction. An append-only `payment_ledger`. Guards: capture <= authorized, refund <=
-   captured, one successful capture per operation.
-4. Reconciliation: for UNKNOWN or leased-but-crashed operations, query the provider by the same
-   operationId before anything else. If still unknown, publish `PaymentOutcomeUnknown` and leave
-   the order to manual review.
-5. Kafka consumer for `payment.commands` (inbox, same pattern as inventory) and replies on
-   `payment.events`.
-6. Tests: a crash after the provider side effect before local recording (reconcile gives one
-   capture), a duplicate capture command, a decline, a timeout, a double refund, an unauthorized
-   capture, a late response, retry exhaustion.
+1. order-service consumes `inventory.events` and `payment.events` (inbox), with saga state on
+   the order: current step, pending command, operation ids (authorization, capture, void,
+   refund), deadline and retry count.
+2. Happy path: OrderPlaced, then ReserveInventory (RESERVING), then on InventoryReserved
+   AuthorizePayment (AUTHORIZING), then on PaymentAuthorized CommitInventory (COMMITTING_STOCK),
+   then on InventoryCommitted CapturePayment (CAPTURING), then on PaymentCaptured CONFIRMED and
+   OrderConfirmed.
+3. Compensation: a reservation rejection leads to FAILED. A decline leads to ReleaseInventory,
+   then COMPENSATING, then FAILED. A commit rejection (expired) leads to VoidPayment, then FAILED.
+   A capture failure leads to ReverseInventory plus VoidPayment, then FAILED. PaymentOutcomeUnknown
+   leads to MANUAL_REVIEW.
+4. Guard every event against the state table and the expected operation id. Ignore stale or
+   duplicate events (logged and counted). One transaction covers the inbox insert, the order
+   state change and the next command in the outbox.
+5. Deadline worker: re-send the pending command (same operation id) on timeout, bounded; after
+   the budget, compensate or go to MANUAL_REVIEW.
+6. Tests: an end-to-end happy path with all three services and a real broker, insufficient stock,
+   a decline, a capture failure after the commit, an unknown outcome, duplicate and out-of-order
+   events, and a saga deadline.
 
 ## Known follow-ups
 

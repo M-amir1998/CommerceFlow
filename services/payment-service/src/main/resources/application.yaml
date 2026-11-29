@@ -1,0 +1,109 @@
+spring:
+  application:
+    name: payment-service
+
+  datasource:
+    url: ${PAYMENTS_DB_URL:jdbc:postgresql://127.0.0.1:5432/payments}
+    username: ${PAYMENTS_DB_USER:payments_app}
+    # No default: the service must not start with a guessed password (RequiredSettingsCheck).
+    password: ${PAYMENTS_DB_PASSWORD}
+    hikari:
+      maximum-pool-size: ${PAYMENTS_DB_POOL_SIZE:5}
+      minimum-idle: 1
+      connection-timeout: 3000
+      max-lifetime: 1800000
+      data-source-properties:
+        # Server-side guards. lock_timeout bounds how long a reservation waits for a contended
+        # stock row; the wait surfaces as a retryable lock failure instead of an unbounded hang.
+        options: "-c statement_timeout=5000 -c lock_timeout=2000 -c idle_in_transaction_session_timeout=10000"
+
+  flyway:
+    locations: classpath:db/migration
+
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: true
+
+  mvc:
+    problemdetails:
+      enabled: true
+
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:127.0.0.1:9092}
+    producer:
+      acks: all
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.ByteArraySerializer
+      properties:
+        enable.idempotence: true
+        max.block.ms: 5000
+        request.timeout.ms: 5000
+        delivery.timeout.ms: 15000
+        linger.ms: 5
+    consumer:
+      # Offsets are committed by the listener after the database transaction commits.
+      enable-auto-commit: false
+      auto-offset-reset: earliest
+      isolation-level: read_committed
+      max-poll-records: 50
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.ByteArrayDeserializer
+    listener:
+      ack-mode: manual_immediate
+      # One consumer thread: partitions are processed in order, bounded memory and connections.
+      concurrency: 1
+
+server:
+  address: ${SERVER_ADDRESS:127.0.0.1}
+  port: ${SERVER_PORT:8084}
+  shutdown: graceful
+  error:
+    include-stacktrace: never
+    include-message: never
+  tomcat:
+    max-swallow-size: 64KB
+    max-http-form-post-size: 64KB
+    max-http-request-header-size: 16KB
+    connection-timeout: 5s
+
+commerceflow:
+  payments:
+    lease: PT30S
+    consumer-enabled: ${PAYMENTS_CONSUMER_ENABLED:true}
+    consumer-group: payment-service
+    reconciler-enabled: ${PAYMENTS_RECONCILER_ENABLED:true}
+    reconcile-interval: PT2S
+    reconcile-batch: 50
+    backoff-base: PT1S
+    backoff-max: PT60S
+    escalate-after-attempts: 5
+    simulator:
+      latency: PT0S
+
+  outbox:
+    relay-enabled: ${OUTBOX_RELAY_ENABLED:true}
+    poll-interval: PT0.5S
+    batch-size: 100
+    lease: PT60S
+    send-timeout: PT20S
+    backoff-base: PT0.5S
+    backoff-max: PT30S
+    published-retention: P7D
+  inbox:
+    retention: P7D
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  writer-with-order-by-keys: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
