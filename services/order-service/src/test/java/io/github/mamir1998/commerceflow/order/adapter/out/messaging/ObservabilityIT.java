@@ -137,6 +137,15 @@ class ObservabilityIT extends PostgresIntegrationTest {
     assertThat(meters.get("orders.manual.review").gauge().value()).isZero();
     // One series per state: a fixed, small label set.
     assertThat(meters.find("saga.active").gauges()).hasSize(6);
+
+    // A stuck order whose saga keeps re-sending (each re-send touches updated_at) must still age.
+    jdbc.sql(
+            "UPDATE customer_order SET created_at = now() - interval '10 minutes',"
+                + " updated_at = now()")
+        .update();
+    backlog.refresh();
+    assertThat(meters.get("saga.oldest.active.age.seconds").gauge().value())
+        .isGreaterThanOrEqualTo(600);
   }
 
   private static ConsumerRecord<String, byte[]> consumeOne(String key) {

@@ -45,6 +45,7 @@
     <module>services/payment-service</module>
     <module>services/notification-worker</module>
     <module>services/api-gateway</module>
+    <module>tools/dlq-redrive</module>
     <!-- Last: launches the service jars built above (only with -Pintegration). -->
     <module>integration-tests</module>
   </modules>

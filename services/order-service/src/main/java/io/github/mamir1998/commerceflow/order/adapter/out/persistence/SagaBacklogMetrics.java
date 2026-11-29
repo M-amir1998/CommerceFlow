@@ -21,8 +21,10 @@ import org.springframework.stereotype.Component;
  *
  * <ul>
  *   <li>{@code saga.active{state}}: orders per non-terminal state (a fixed set of label values);
- *   <li>{@code saga.oldest.active.age.seconds}: age of the oldest order whose saga is still
- *       running, the "stuck order" signal (alert if it exceeds the step budget);
+ *   <li>{@code saga.oldest.active.age.seconds}: age since <em>creation</em> of the oldest order
+ *       whose saga is still running, the "stuck order" signal. Measured from {@code created_at},
+ *       not {@code updated_at}: every deadline re-send touches the row, so an order stuck for
+ *       minutes would otherwise always look a few seconds old (found in the alert drill);
  *   <li>{@code orders.manual.review}: orders waiting for an operator.
  * </ul>
  *
@@ -65,7 +67,7 @@ public class SagaBacklogMetrics {
       Instant[] oldest = {null};
       jdbc.sql(
               """
-              SELECT state, count(*) AS n, min(updated_at) AS oldest
+              SELECT state, count(*) AS n, min(created_at) AS oldest
               FROM customer_order
               WHERE state NOT IN ('CONFIRMED', 'FAILED', 'CANCELLED')
               GROUP BY state

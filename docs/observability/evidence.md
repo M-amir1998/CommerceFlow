@@ -94,6 +94,5 @@ A container log line (order-service, ECS JSON), with the trace id of the trace a
 
 ## Not shown here
 
-- Alerts firing. The rules load and evaluate (`promtool`: 8 rules, Prometheus healthy), but no
-  alert fired in this run because nothing was broken. Milestone 13's drills trigger them.
+- Alerts firing: see the alert drill in [failure-drills.md](../reliability/failure-drills.md#alert-drill-on-the-observe-stack).
 - Behaviour under load. Milestone 14.

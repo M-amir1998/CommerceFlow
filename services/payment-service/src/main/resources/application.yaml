@@ -16,6 +16,11 @@ spring:
         # Server-side guards. lock_timeout bounds how long a reservation waits for a contended
         # stock row; the wait surfaces as a retryable lock failure instead of an unbounded hang.
         options: "-c statement_timeout=5000 -c lock_timeout=2000 -c idle_in_transaction_session_timeout=10000"
+        # Client-side guard (seconds): the server-side timeouts above cannot fire when the database
+        # host is frozen or the network silently drops packets; without this a request would wait
+        # forever on an open connection. Found by the database-freeze drill (FailureDrillsIT).
+        socketTimeout: 10
+        connectTimeout: 3
 
   security:
     oauth2:

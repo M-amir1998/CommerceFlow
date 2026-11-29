@@ -13,6 +13,11 @@ spring:
       max-lifetime: 1800000
       data-source-properties:
         options: "-c statement_timeout=5000 -c lock_timeout=2000 -c idle_in_transaction_session_timeout=10000"
+        # Client-side guard (seconds): the server-side timeouts above cannot fire when the database
+        # host is frozen or the network silently drops packets; without this a request would wait
+        # forever on an open connection. Found by the database-freeze drill (FailureDrillsIT).
+        socketTimeout: 10
+        connectTimeout: 3
 
   flyway:
     locations: classpath:db/migration

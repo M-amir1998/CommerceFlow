@@ -4,30 +4,30 @@ Updated at the end of every milestone. Start a new session by reading this file 
 `PROJECT_STATUS.md`, then run `git status`, `git log --oneline -5` and `git fetch` to compare
 with `origin/main`.
 
-## Immediately next: milestone 13 (failure drills and acceptance)
+## Immediately next: milestone 14 (benchmarks)
 
-Milestone 12 is complete (see `docs/observability/`).
+Milestone 13 is complete (see `docs/reliability/failure-drills.md`).
 
-1. An acceptance suite (integration-tests, real processes) with one scenario per spec item:
-   duplicate command and result, stale and out-of-order event, Kafka down then back, inventory
-   service killed and restarted, database outage, Redis down, slow payment, declined payment,
-   ambiguous provider timeout, worker crash and restart, saga deadline, insufficient stock,
-   concurrent oversell attempt.
-2. At least one real kill and restart (the process, not a mocked exception), with the durable
-   state checked afterwards through the APIs and test-only database reads.
-3. For each scenario: invariants stated before (no duplicate charge, no oversell, stock
-   conservation), the state measured after recovery, recovery time and duplicate count.
-   Safety and liveness are reported separately.
-4. An audited DLQ redrive tool: a dry run by default, an explicit message selection, an audit
-   record per redriven message, and redrive through the normal consumer path (inbox
-   deduplication still applies).
-5. Trigger at least one alert on the observe stack during a drill (for example `StuckOrders`
-   while payment-service is stopped) and record it.
+1. k6 scripts (pinned k6 image, run in Docker against the Compose stack through the gateway):
+   catalog browse, checkout (token per virtual user from Keycloak client credentials; no
+   secrets printed), and a mixed workload. Stated synthetic data, warm-up, duration and
+   arrival rates.
+2. Measure the SLIs from `docs/observability/slo.md`: acceptance latency (p50, p95, p99), outcome
+   time to a terminal state, error rates (infrastructure separated from business outcomes),
+   throughput, and resource use (from Prometheus during the run).
+3. Experiments, each with a stated hypothesis: outbox poll interval (0.5 s vs 0.1 s) against
+   outcome latency (the traces show it dominates); cache on and off for catalog reads; rate-limit
+   behavior at overload (429s instead of collapse).
+4. Report every number with its run id, the command, the machine, and missed targets marked as
+   missed. Plots are generated from the raw k6 and Prometheus output.
 
 ## Known follow-ups
 
 - Upgrade to Spring Boot 4.2.x and Spring Cloud 2026.0.x once springdoc supports it.
 - Re-test google-java-format 1.37.0 with newer Spotless releases.
+- Kafka consumer failover takes up to the 45 s session timeout after a crash (measured in
+  the drills). Evaluate static membership (`group.instance.id` per replica) or a shorter
+  `session.timeout.ms`.
 - Find why `docker compose up` from different shells recreates the bind-mounted services
   on Windows (see local-stack.md); consider a Keycloak volume so keys survive recreation.
 - Run the `Jenkinsfile` on a real Jenkins agent. Until then, report only local equivalents.

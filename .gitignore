@@ -30,3 +30,6 @@ results/*/raw/
 .factorypath
 .DS_Store
 Thumbs.db
+
+# DLQ redrive audit logs (operations records, not source)
+dlq-redrive-audit*.jsonl

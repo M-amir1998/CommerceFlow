@@ -8,7 +8,7 @@ working, with evidence), **BLOCKED** (cannot run; prerequisite named), **PLANNED
 | Repository | https://github.com/M-amir1998/CommerceFlow |
 | Version | 0.1.0-SNAPSHOT (no release tagged) |
 | Branch | `main` |
-| Current milestone | 13 (failure drills and acceptance) next; milestone 12 complete |
+| Current milestone | 14 (benchmarks) next; milestone 13 complete |
 | Last verified remote SHA | see the Git verification log below |
 | Tested OS | Windows 11 Pro 10.0.26300, Git Bash and Windows PowerShell 5.1 |
 | Hardware | 12 logical CPUs, 15.6 GiB RAM, about 70 GiB free disk |
@@ -32,7 +32,7 @@ working, with evidence), **BLOCKED** (cannot run; prerequisite named), **PLANNED
 | 10 | Redis and resilience | VALIDATED (local) | Product cache-aside: `ProductCacheIT` (5) on real Redis 8.12 and PostgreSQL, including a stale read after a refused eviction. Gateway rate limiting: `RateLimitIT` (5), with two replicas sharing one bucket and fail-closed order writes. Catalog circuit breaker and bulkhead: `ResilientCatalogPortTest` (3). Explicit Tomcat and gateway pool bounds. Measured cache vs database: hit p50 1.3 ms vs 3.0 ms, about 3x throughput (2 runs, `docs/benchmarks/cache-latency.md`). End to end 12/12 with Redis |
 | 11 | Compose and profiles | VALIDATED (local) | Six non-root images from one Dockerfile; `demo` profile: 10 containers healthy in about 2 min, about 2.6 GiB in use; `scripts/demo` places an order through the gateway with real Keycloak tokens to CONFIRMED (stock, ledger, notification checked). The real stack exposed a gateway DNS-cache defect, which is fixed, with a regression test and a recreate drill (recovered 2 s after healthy). `core` profile: configuration only. PowerShell scripts: parse-checked; `demo.ps1` run once (see `docs/development/local-stack.md`) |
 | 12 | Observability | VALIDATED (local) | Prometheus endpoint in every service (gateway on an unpublished management port), bounded-label business metrics, OpenTelemetry traces carried across the outbox and Kafka, ECS JSON logs with trace ids, `compose.observe.yaml` (Prometheus, Grafana with 5 provisioned dashboards, Jaeger), 8 alert rules (`promtool` checked), runbooks and SLO definitions. Real run: one checkout = one trace over 6 services (61 spans for a compensation); screenshots in `docs/observability/evidence.md`. `TracePropagationTest` (3), `ObservabilityIT` (2). Alerts not yet seen firing (milestone 13) |
-| 13 | Failure drills and acceptance | PLANNED | |
+| 13 | Failure drills and acceptance | VALIDATED (local) | `FailureDrillsIT` 7/7 on real processes: payment, inventory and order service killed and restarted, Kafka and PostgreSQL frozen, slow provider, saga budget exhausted. Safety (charged once, stock conserved) and liveness checked separately; recovery times recorded. Every specification scenario is mapped to a test (`docs/reliability/failure-drills.md`). DLQ redrive tool with audit (`DlqRedriveIT` 3, `DlqRedriveTest` 2). Alerts seen firing on the observe stack (`MessagesDeadLettered`, `StuckOrders`). Fixed: hung requests on a frozen database (JDBC socket timeout) and a dead-letter alert that missed the first dead letter |
 | 14 | Benchmarks | PLANNED | |
 | 15 | Kubernetes and Jenkins hardening | PLANNED | |
 | 16 | Docs, assets and release | PLANNED | |
@@ -108,6 +108,8 @@ working, with evidence), **BLOCKED** (cannot run; prerequisite named), **PLANNED
 | Integration, Testcontainers PostgreSQL and Kafka (notification-worker) | 8 | 0 | 0 | `./mvnw -Pintegration -pl services/notification-worker verify` |
 | Integration, WireMock upstream and issuer, real Redis (api-gateway) | 13 | 0 | 0 | `./mvnw -Pintegration -pl services/api-gateway verify` |
 | End to end, 5 service processes and the gateway plus PostgreSQL, Kafka, Redis and a test issuer (integration-tests) | 9 | 0 | 0 | `./mvnw -Pintegration verify` |
+| Failure drills, real processes and containers (integration-tests) | 7 | 0 | 0 | `./mvnw -Pintegration -pl integration-tests verify -Dit.test=FailureDrillsIT` |
+| DLQ redrive tool, unit and real broker (tools/dlq-redrive) | 5 | 0 | 0 | `./mvnw -Pintegration -pl tools/dlq-redrive verify` |
 | Real Keycloak 26.8.2 with the realm import, plus product-service (integration-tests) | 3 | 0 | 0 | `./mvnw -Pintegration verify` | `./mvnw -Pintegration -pl services/order-service verify` |
 
 Coverage (product-service, unit + integration, JaCoCo): 96.0% of lines (453/472) and 79.4% of
@@ -196,7 +198,8 @@ branches (104/131). Reported but not gated until a baseline exists across busine
 | 10a | `1c053cf` feat(catalog): add bounded Redis read cache | yes | yes | `1c053cf` = `origin/main` |
 | 10b | `07e858f` feat(resilience): add bounded caching and rate limiting | yes | yes | `07e858f` = `origin/main` |
 | 11 | `25ab04c` feat(deployment): add reproducible resource-bounded local stack | yes | yes | `25ab04c` = `origin/main` |
-| 12 | see `git log` (subject `feat(observability): instrument checkout and infrastructure`) | pending | pending | pending |
+| 12 | `3564318` feat(observability): instrument checkout and infrastructure | yes | yes | `3564318` = `origin/main` |
+| 13 | see `git log` (subject `test(reliability): verify checkout under concurrent failures`) | pending | pending | pending |
 
 ## Blockers
 

@@ -56,8 +56,7 @@ not authorized). It blocks later messages of the same aggregate (ordering).
 
 1. The service log has `failed permanently` with the message id and type.
 2. This is a bug or a configuration error (for example a missing topic), not a transient fault.
-   Fix the cause, then reset the row to PENDING through a reviewed operation. A redrive tool is
-   planned (milestone 13).
+   Fix the cause, then reset the row to PENDING through a reviewed operation.
 
 ## Dead letters
 
@@ -67,7 +66,7 @@ unexpected error after 3 retries).
 1. Inspect the DLQ record headers (original topic, offset, exception class) with
    `kafka-console-consumer` inside the kafka container.
 2. A poison message is a contract problem: fix the producer. An unexpected error is a bug: fix
-   the consumer, then redrive (milestone 13 tool).
+   the consumer, then redrive with `tools/dlq-redrive` (see [dlq-redrive.md](../operations/dlq-redrive.md)).
 
 ## Consumer lag
 

@@ -61,6 +61,22 @@ final class ServiceProcess implements AutoCloseable {
     return new ServiceProcess(name, port, probePort, pb.start());
   }
 
+  boolean isAlive() {
+    return process.isAlive();
+  }
+
+  /** Immediate termination (no shutdown hooks), then wait until the process is gone. */
+  void kill() {
+    process.destroyForcibly();
+    try {
+      if (!process.waitFor(30, java.util.concurrent.TimeUnit.SECONDS)) {
+        throw new IllegalStateException(name + " did not terminate");
+      }
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+    }
+  }
+
   String base() {
     return "http://127.0.0.1:" + port;
   }

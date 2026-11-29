@@ -48,7 +48,13 @@ groups:
           summary: "{{ $labels.job }}: outbox messages failed permanently and block their aggregate"
           runbook: "docs/observability/runbooks.md#outbox-failed"
       - alert: MessagesDeadLettered
-        expr: sum by (job, topic) (increase(messaging_dead_lettered_total[10m])) > 0
+        # The counter is created on the first dead letter, so its first sample is already 1 and
+        # increase() alone sees no change. The second term catches series that are new in the window
+        # (found in the alert drill: the first dead letter after a start did not alert).
+        expr: |
+          sum by (job, topic) (increase(messaging_dead_lettered_total[10m])) > 0
+            or
+          sum by (job, topic) (messaging_dead_lettered_total unless messaging_dead_lettered_total offset 10m) > 0
         labels: { severity: ticket }
         annotations:
           summary: "{{ $labels.job }}: messages from {{ $labels.topic }} went to the DLQ"

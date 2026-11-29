@@ -15,6 +15,7 @@ import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Date;
@@ -26,6 +27,7 @@ import java.util.function.Consumer;
 import org.apache.kafka.clients.admin.Admin;
 import org.apache.kafka.clients.admin.AdminClientConfig;
 import org.apache.kafka.clients.admin.NewTopic;
+import org.testcontainers.DockerClientFactory;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.kafka.KafkaContainer;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -45,11 +47,23 @@ final class Platform implements AutoCloseable {
   final PostgreSQLContainer postgres;
   final KafkaContainer kafka;
   final GenericContainer<?> redis;
+  private final Map<String, Map<String, String>> overrides;
   final WireMockServer issuer;
   private final RSAKey signingKey;
   private final Map<String, ServiceProcess> services = new LinkedHashMap<>();
+  private final Map<String, String> modules = new HashMap<>();
+  private final Map<String, Map<String, String>> environments = new HashMap<>();
+  private final Map<String, Integer> ports = new HashMap<>();
 
   Platform() throws Exception {
+    this(Map.of());
+  }
+
+  /**
+   * @param overrides extra environment per service name (for example shorter saga deadlines)
+   */
+  Platform(Map<String, Map<String, String>> overrides) throws Exception {
+    this.overrides = overrides;
     postgres = postgresWithServiceDatabases();
     kafka = new KafkaContainer(DockerImageName.parse("apache/kafka:4.2.2"));
     redis =
@@ -82,7 +96,6 @@ final class Platform implements AutoCloseable {
                     .withHeader("Content-Type", "application/json")
                     .withBody(new JWKSet(signingKey.toPublicJWK()).toString())));
 
-    Map<String, Integer> ports = new HashMap<>();
     for (String s :
         List.of("product", "inventory", "payment", "order", "notification", "gateway")) {
       ports.put(s, ServiceProcess.freePort());
@@ -260,10 +273,45 @@ final class Platform implements AutoCloseable {
     Map<String, String> all = new HashMap<>(env);
     all.put("KAFKA_BOOTSTRAP_SERVERS", kafka.getBootstrapServers());
     all.put("OIDC_ISSUER_URI", issuerUri());
+    all.putAll(overrides.getOrDefault(name, Map.of()));
     // Product cache and gateway rate limits; the other services ignore it.
     all.put("REDIS_HOST", redis.getHost());
     all.put("REDIS_PORT", Integer.toString(redis.getMappedPort(6379)));
+    modules.put(name, module);
+    environments.put(name, all);
     services.put(name, ServiceProcess.launch(name, module, ports.get(name), all));
+  }
+
+  // ---- fault injection (project-owned processes and containers only) -------------------------
+
+  /** Kills the service process without a graceful shutdown, like a crash or OOM kill. */
+  void kill(String name) {
+    services.get(name).kill();
+  }
+
+  /** Starts the service again on the same port with the same environment plus {@code extra}. */
+  Duration restart(String name, Map<String, String> extra) throws Exception {
+    ServiceProcess old = services.get(name);
+    if (old.isAlive()) {
+      old.kill();
+    }
+    Map<String, String> env = new HashMap<>(environments.get(name));
+    env.putAll(extra);
+    environments.put(name, env);
+    long start = System.nanoTime();
+    ServiceProcess fresh = ServiceProcess.launch(name, modules.get(name), ports.get(name), env);
+    services.put(name, fresh);
+    fresh.awaitReady();
+    return Duration.ofNanos(System.nanoTime() - start);
+  }
+
+  /** Freezes a container (network and process stop answering), like a hung dependency. */
+  static void pause(org.testcontainers.containers.GenericContainer<?> c) {
+    DockerClientFactory.instance().client().pauseContainerCmd(c.getContainerId()).exec();
+  }
+
+  static void unpause(org.testcontainers.containers.GenericContainer<?> c) {
+    DockerClientFactory.instance().client().unpauseContainerCmd(c.getContainerId()).exec();
   }
 
   @Override

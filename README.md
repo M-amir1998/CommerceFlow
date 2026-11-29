@@ -4,7 +4,7 @@ Event-driven e-commerce microservices platform built with Java 21 and Spring Boo
 learning and portfolio project: the goal is a backend whose transactional correctness, failure
 handling and engineering trade-offs can be explained, reproduced and tested independently.
 
-> **Status: early development (milestone 13 of 16).** Catalog, inventory, order and a simulated
+> **Status: early development (milestone 14 of 16).** Catalog, inventory, order and a simulated
 > payment service run on PostgreSQL. A transactional outbox, idempotent Kafka consumers and DLQs
 > connect them. The checkout saga (reserve, authorize, commit stock, capture, confirm, with
 > compensation and manual review) runs **end to end across the real services**: an automated suite
@@ -14,8 +14,9 @@ handling and engineering trade-offs can be explained, reproduced and tested inde
 > entrypoint (route allowlist, edge token check, request ids, Redis-backed rate limits). Product
 > reads are cached in Redis with bounded staleness. The whole platform runs in Docker Compose with one
 > command (`scripts/demo.sh`), and with `scripts/observe.sh` every checkout is one trace across all
-> services, next to Prometheus metrics and Grafana dashboards. Still to come: failure drills, load
-> tests and Kubernetes. [PROJECT_STATUS.md](PROJECT_STATUS.md) lists what is
+> services, next to Prometheus metrics and Grafana dashboards. Failure drills kill and restart
+> services and freeze the broker and the database, then check that nobody was charged twice and no
+> stock was lost. Still to come: load tests and Kubernetes. [PROJECT_STATUS.md](PROJECT_STATUS.md) lists what is
 > VALIDATED and with which evidence. No benchmarks have been run.
 
 ## The problem
@@ -178,6 +179,7 @@ services/order-service     orders and idempotent checkout API
 services/payment-service   simulated payments, ledger and reconciliation
 services/notification-worker order-outcome notifications to a local fake sink
 services/api-gateway       public entrypoint: allowlisted routes, edge token check, request ids
+tools/dlq-redrive          operator CLI: inspect and redrive dead letters (dry run, audit)
 libs/messaging             outbox relay, inbox, DLQ wiring (mechanism only, ADR 0007)
 libs/security              resource-server baseline: Keycloak roles, stateless (ADR 0009)
 integration-tests          end-to-end suite launching the service jars (needs Docker)
@@ -195,7 +197,7 @@ Jenkinsfile                CI pipeline (Jenkins only)
 
 - [Project status](PROJECT_STATUS.md): what is implemented, validated or blocked, with evidence
 - [Implementation plan](docs/development/IMPLEMENTATION_PLAN.md) and [next steps](docs/development/NEXT_STEPS.md)
-- [Architecture overview](docs/architecture/overview.md), [catalog service](docs/architecture/catalog-service.md), [inventory service](docs/architecture/inventory-service.md), [order service](docs/architecture/order-service.md), [payments](docs/architecture/payment-service.md), [checkout saga](docs/architecture/checkout-saga.md), [notifications](docs/architecture/notification-worker.md), [security](docs/architecture/security.md), [gateway](docs/architecture/gateway.md), [caching](docs/architecture/caching.md), [resilience](docs/architecture/resilience.md), [observability](docs/observability/README.md), [messaging](docs/architecture/messaging.md) and [dependency matrix](docs/architecture/dependency-matrix.md)
+- [Architecture overview](docs/architecture/overview.md), [catalog service](docs/architecture/catalog-service.md), [inventory service](docs/architecture/inventory-service.md), [order service](docs/architecture/order-service.md), [payments](docs/architecture/payment-service.md), [checkout saga](docs/architecture/checkout-saga.md), [notifications](docs/architecture/notification-worker.md), [security](docs/architecture/security.md), [gateway](docs/architecture/gateway.md), [caching](docs/architecture/caching.md), [resilience](docs/architecture/resilience.md), [observability](docs/observability/README.md), [failure drills](docs/reliability/failure-drills.md), [DLQ redrive](docs/operations/dlq-redrive.md), [messaging](docs/architecture/messaging.md) and [dependency matrix](docs/architecture/dependency-matrix.md)
 - [Architecture decision records](docs/adr/)
 - [Jenkins CI](docs/ci/jenkins.md)
 - [Contributing](CONTRIBUTING.md) and [security policy](SECURITY.md)

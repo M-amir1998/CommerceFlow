@@ -8,6 +8,13 @@ All notable changes are documented here. The format follows
 
 ### Added
 
+- Failure drills (`FailureDrillsIT`): kill and restart payment, inventory and order services,
+  freeze Kafka and PostgreSQL, a slow provider, and an exhausted saga budget, on real processes,
+  with safety and liveness checked separately and recovery times recorded. Every specification
+  scenario is mapped to a test in `docs/reliability/failure-drills.md`.
+- `tools/dlq-redrive`: lists dead letters (metadata only) and redrives explicitly selected records
+  to their recorded original topic, with a dry run by default, an operator and a reason, an
+  append-only audit log, and repeats refused.
 - Observability: a Prometheus endpoint in every service (the gateway's only on an unpublished
   management port) and business metrics with bounded labels (saga backlog by state and the
   oldest running saga, payment outcomes and reconciliation backlog, reservation expirations,
@@ -142,6 +149,14 @@ All notable changes are documented here. The format follows
 
 ### Fixed
 
+- A frozen database (rather than a refused connection) hung requests on open pooled connections
+  indefinitely, because server-side timeouts cannot fire then. Every service now sets a JDBC
+  `socketTimeout` (10 s) and a `connectTimeout` (3 s).
+- `saga.oldest.active.age.seconds` was computed from `updated_at`, which every deadline re-send
+  touches, so a stuck order never looked older than one step timeout and `StuckOrders` could not
+  fire. It is now measured from `created_at`.
+- `MessagesDeadLettered` missed the first dead letter after a start (lazily created counter, so
+  `increase()` saw no change). The rule now also matches series that are new in the window.
 - Trace context did not cross services while tracing export was disabled (Boot only propagates
   W3C context when export is on). Export now stays on, and only the exporter requires an
   endpoint.
