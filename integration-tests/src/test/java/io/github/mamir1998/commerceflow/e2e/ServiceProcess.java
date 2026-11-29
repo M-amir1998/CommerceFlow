@@ -16,7 +16,7 @@ import java.util.concurrent.TimeUnit;
 final class ServiceProcess implements AutoCloseable {
 
   static final Path REPO = Path.of("..").toAbsolutePath().normalize();
-  private static final String VERSION = "0.1.0";
+  private static final String VERSION = "0.2.0-SNAPSHOT";
   private static final Path LOGS = Path.of("target", "e2e-logs");
 
   final String name;
