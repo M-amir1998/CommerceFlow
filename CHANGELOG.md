@@ -8,6 +8,14 @@ All notable changes are documented here. The format follows
 
 ### Added
 
+- API gateway (`services/api-gateway`, Spring Cloud Gateway 2025.1, port 8080): routes only
+  the public catalog and the order API; checks tokens at the edge (the services still check
+  roles and ownership); generates or keeps a bounded `X-Request-Id`; strips cookies; limits
+  bodies to 64 KB and headers to 16 KB; maps upstream timeouts, outages and resets to
+  problem+json 504, 503 and 502. Added to the end-to-end suite with a checkout driven only
+  through the gateway.
+- Integration tests now fail instead of hanging: a 10-minute JUnit default timeout and a
+  hard Failsafe fork timeout.
 - OIDC in every HTTP service (ADR 0009): a shared `security-support` library (Keycloak
   realm-role mapping, stateless bearer-token baseline) and per-service route rules that deny
   anything undeclared. Catalog reads stay public; admin routes need `catalog-admin`,

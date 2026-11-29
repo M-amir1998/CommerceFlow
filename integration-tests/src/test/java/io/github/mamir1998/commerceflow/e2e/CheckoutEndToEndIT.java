@@ -42,7 +42,10 @@ class CheckoutEndToEndIT {
   @BeforeAll
   static void start() throws Exception {
     platform = new Platform();
+    // One SKU per mutating scenario, so assertions on absolute stock never depend on test order.
     product("E2E-OK", 1299, 10);
+    product("E2E-DUP", 1299, 10);
+    product("E2E-GW", 1299, 10);
     product("E2E-SCARCE", 1299, 5);
     product("E2E-DECLINE", 1401, 5);
     product("E2E-CAPFAIL", 1402, 5);
@@ -250,8 +253,8 @@ class CheckoutEndToEndIT {
   @Test
   void aRetriedPostCreatesOneOrderAndOthersCannotSeeIt() {
     String key = "e2e-dup-" + UUID.randomUUID();
-    String first = place("frank", "E2E-OK", 1, key);
-    String second = place("frank", "E2E-OK", 1, key);
+    String first = place("frank", "E2E-DUP", 1, key);
+    String second = place("frank", "E2E-DUP", 1, key);
 
     assertThat(second).isEqualTo(first);
     call(
@@ -319,6 +322,64 @@ class CheckoutEndToEndIT {
     call("GET", protectedRoutes.get(4), null, customer, null, 403);
     // The catalog stays publicly readable.
     call("GET", platform.base("product") + "/api/v1/products", null, null, null, 200);
+  }
+
+  /** The public path: browse the catalog, place and read an order through the gateway only. */
+  @Test
+  void checkoutThroughTheGatewayWithRequestIds() throws Exception {
+    String gw = platform.base("gateway");
+    HttpResponse<String> catalog =
+        HTTP.send(
+            HttpRequest.newBuilder(URI.create(gw + "/api/v1/products?size=5"))
+                .timeout(Duration.ofSeconds(20))
+                .build(),
+            HttpResponse.BodyHandlers.ofString());
+    assertThat(catalog.statusCode()).isEqualTo(200);
+    assertThat(catalog.headers().firstValue("X-Request-Id")).isPresent();
+
+    String token = platform.token("henry", "customer");
+    HttpResponse<String> placed =
+        HTTP.send(
+            HttpRequest.newBuilder(URI.create(gw + "/api/v1/orders"))
+                .timeout(Duration.ofSeconds(20))
+                .header("Authorization", "Bearer " + token)
+                .header("Idempotency-Key", "e2e-gw-" + UUID.randomUUID())
+                .header("Content-Type", "application/json")
+                .header("X-Request-Id", "e2e-gateway-check")
+                .POST(
+                    HttpRequest.BodyPublishers.ofString(
+                        "{\"items\":[{\"sku\":\"E2E-GW\",\"quantity\":1}]}"))
+                .build(),
+            HttpResponse.BodyHandlers.ofString());
+    assertThat(placed.statusCode()).as(placed.body()).isEqualTo(202);
+    assertThat(placed.headers().firstValue("X-Request-Id")).hasValue("e2e-gateway-check");
+    String orderId = JSON.readTree(placed.body()).get("id").asString();
+
+    String[] state = new String[1];
+    await()
+        .atMost(Duration.ofSeconds(60))
+        .pollInterval(Duration.ofMillis(250))
+        .until(
+            () -> {
+              state[0] =
+                  call("GET", gw + "/api/v1/orders/" + orderId, null, token, null, 200)
+                      .get("state")
+                      .asString();
+              return TERMINAL.contains(state[0]);
+            });
+    assertThat(state[0]).isEqualTo("CONFIRMED");
+
+    // Not reachable through the gateway, even with a valid admin token.
+    call(
+        "GET", gw + "/internal/v1/reservations/" + orderId, null, platform.adminToken(), null, 403);
+    call(
+        "GET",
+        gw + "/api/v1/admin/orders/" + orderId + "/saga",
+        null,
+        platform.adminToken(),
+        null,
+        403);
+    call("POST", gw + "/api/v1/orders", "{}", null, null, 401);
   }
 
   /** Twenty buyers race for five units across all services: exactly five orders confirm. */

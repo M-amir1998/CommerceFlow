@@ -7,13 +7,13 @@
 
 | Component | Owns | Talks to |
 |---|---|---|
-| API gateway | Edge routing, JWT validation, request IDs, size limits, rate limits | Product, order (HTTP) |
+| API gateway | Edge routing, JWT validation, request IDs, size limits, rate limits ([details](gateway.md)) | Product, order (HTTP) |
 | Product service | Products, SKUs, prices, product lifecycle | Own DB; Redis cache |
 | Order service | Orders, price snapshots, idempotency records, saga state | Product (HTTP price lookup), Kafka |
 | Inventory service | Stock on hand, reservations, commit/release/reversal | Own DB, Kafka |
 | Payment service | Payment operations, append-only ledger, simulated provider | Own DB, Kafka |
 | Notification worker | Notification records written to a local fake sink ([details](notification-worker.md)) | Own DB, Kafka |
-| Keycloak | Users, roles, OIDC clients (versioned realm import) | Issues tokens |
+| Keycloak | Users, roles, OIDC clients (versioned realm import, [details](security.md)) | Issues tokens |
 
 Rules that hold for every service:
 

@@ -44,6 +44,7 @@
     <module>services/order-service</module>
     <module>services/payment-service</module>
     <module>services/notification-worker</module>
+    <module>services/api-gateway</module>
     <!-- Last: launches the service jars built above (only with -Pintegration). -->
     <module>integration-tests</module>
   </modules>
@@ -290,6 +291,12 @@
         <artifactId>maven-failsafe-plugin</artifactId>
         <configuration>
           <skipITs>${skipITs}</skipITs>
+          <!-- A hung integration test must fail, never stall a build: per-method JUnit timeout,
+               and a hard kill of the forked JVM as the last resort. -->
+          <systemPropertyVariables>
+            <junit.jupiter.execution.timeout.default>10m</junit.jupiter.execution.timeout.default>
+          </systemPropertyVariables>
+          <forkedProcessTimeoutInSeconds>2400</forkedProcessTimeoutInSeconds>
         </configuration>
         <executions>
           <execution>

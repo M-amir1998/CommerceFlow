@@ -1,0 +1,58 @@
+spring:
+  application:
+    name: api-gateway
+
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # Keycloak realm. Keys are discovered lazily on the first authenticated request.
+          issuer-uri: ${OIDC_ISSUER_URI:http://127.0.0.1:8180/realms/commerceflow}
+          audiences: ${OIDC_AUDIENCE:commerceflow-api}
+
+  cloud:
+    gateway:
+      server:
+        webflux:
+          httpclient:
+            connect-timeout: ${GATEWAY_CONNECT_TIMEOUT_MS:2000}
+            response-timeout: ${GATEWAY_RESPONSE_TIMEOUT:10s}
+          default-filters:
+            # Bearer tokens only: browser cookies are never forwarded to the services.
+            - RemoveRequestHeader=Cookie
+            - name: RequestSize
+              args:
+                maxSize: 64KB
+          # Allowlist: only the public catalog and the order API. No /internal, no /admin, no
+          # actuator of any service is reachable through the gateway.
+          routes:
+            - id: catalog
+              uri: ${CATALOG_BASE_URL:http://127.0.0.1:8081}
+              predicates:
+                - Path=/api/v1/products,/api/v1/products/**
+                - Method=GET,HEAD
+            - id: orders
+              uri: ${ORDERS_BASE_URL:http://127.0.0.1:8082}
+              predicates:
+                - Path=/api/v1/orders,/api/v1/orders/*
+                - Method=GET,POST
+
+server:
+  address: ${SERVER_ADDRESS:127.0.0.1}
+  port: ${SERVER_PORT:8080}
+  shutdown: graceful
+  max-http-request-header-size: 16KB
+  error:
+    include-stacktrace: never
+    include-message: never
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never

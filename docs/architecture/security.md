@@ -81,6 +81,13 @@ no production hardening and none is claimed.
 | `CheckoutEndToEndIT.everyServiceRejectsForgedExpiredOrMisaddressedTokens` | All five service processes, real token decoding: wrong audience, wrong issuer, expired, foreign key and `alg: none` give 401; valid customer token on admin routes gives 403 |
 | `KeycloakRealmIT` (3) | The real Keycloak 26.8.2 image with this realm: issuer, audience, exact roles and 300 s lifetime; wrong secret 401; password and client-credential grants refused on the public client; product-service accepts the admin token (201), forbids the customer token (403) and rejects a tampered token (401) |
 
+## Gateway
+
+The API gateway is the only public entrypoint. It checks authentication only, using the same
+issuer and audience, and forwards the bearer token unchanged. Roles and ownership stay in the
+services, and `/internal/**`, `/api/v1/admin/**` and service actuators are not routed. See
+[gateway.md](gateway.md).
+
 ## Known limitations
 
 - Kafka has no authentication or TLS in the local topology. Any local process could publish to

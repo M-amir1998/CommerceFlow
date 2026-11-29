@@ -8,7 +8,7 @@ working, with evidence), **BLOCKED** (cannot run; prerequisite named), **PLANNED
 | Repository | https://github.com/M-amir1998/CommerceFlow |
 | Version | 0.1.0-SNAPSHOT (no release tagged) |
 | Branch | `main` |
-| Current milestone | 9 (notifications, Keycloak, gateway): parts 1-2 done (notification worker; Keycloak and OIDC in every service); part 3 (gateway) next |
+| Current milestone | 10 (Redis and resilience) next; milestone 9 complete |
 | Last verified remote SHA | see the Git verification log below |
 | Tested OS | Windows 11 Pro 10.0.26300, Git Bash and Windows PowerShell 5.1 |
 | Hardware | 12 logical CPUs, 15.6 GiB RAM, about 70 GiB free disk |
@@ -28,7 +28,7 @@ working, with evidence), **BLOCKED** (cannot run; prerequisite named), **PLANNED
 | 6 | Outbox and inbox | VALIDATED (local) | `OutboxRelayIT` (6), `OrderPublishingIT` (1), `InventoryCommandHandlerIT` (7), `InventoryMessagingIT` (4, real broker), `FailureClassificationTest` (2) |
 | 7 | Simulated payment | VALIDATED (local) | payment-service: 12 unit + 15 integration tests (`PaymentProcessorIT` 14 against real PostgreSQL, `PaymentMessagingIT` 1 on a real broker), 0 failures; SpotBugs 0 |
 | 8 | Saga orchestration | VALIDATED (local) | In-service: 16 unit + 15 integration tests. **Cross-service:** `CheckoutEndToEndIT` 7/7 with 4 service processes, real Kafka and PostgreSQL and a test-only token issuer (60 s) |
-| 9 | Notifications, auth, gateway | IN PROGRESS | Part 1 VALIDATED: notification-worker 10 unit + 8 integration tests; end to end, confirmed, failed and review orders each produce one SENT notification. Part 2 VALIDATED: per-service security ITs, forged-token end-to-end scenario, `KeycloakRealmIT` on the real Keycloak 26.8.2 image. Gateway PLANNED (part 3) |
+| 9 | Notifications, auth, gateway | VALIDATED (local) | Part 1 VALIDATED: notification-worker 10 unit + 8 integration tests; end to end, confirmed, failed and review orders each produce one SENT notification. Part 2 VALIDATED: per-service security ITs, forged-token end-to-end scenario, `KeycloakRealmIT` on the real Keycloak 26.8.2 image. Part 3 VALIDATED: `GatewayIT` (7) and a checkout driven only through the gateway in `CheckoutEndToEndIT` (9/9, 6 processes) |
 | 10 | Redis and resilience | PLANNED | |
 | 11 | Compose and profiles | PLANNED | |
 | 12 | Observability | PLANNED | |
@@ -59,6 +59,7 @@ working, with evidence), **BLOCKED** (cannot run; prerequisite named), **PLANNED
 | Order state transition table | VALIDATED (unit) | `OrderDomainTest` (28) |
 | Order API security: JWT resource server, roles, object-level authorization (non-owner gets 404) | VALIDATED | `OrderApiIT` (test JWTs), `CheckoutEndToEndIT` (signed tokens, real decoder) |
 | OIDC resource server in every HTTP service (shared `security-support` baseline, per-service route rules, deny by default) | VALIDATED | `KeycloakRolesConverterTest` (3), `ProductSecurityIT` (5), `InventorySecurityIT` (4), `PaymentSecurityIT` (3), `NotificationSecurityIT` (3), `CheckoutEndToEndIT.everyServiceRejectsForgedExpiredOrMisaddressedTokens` |
+| API gateway (Spring Cloud Gateway 2025.1): route allowlist, edge JWT check, request ids, cookie stripping, 64 KB body and 16 KB header limits, connect/response timeouts, problem+json for 502/503/504 | VALIDATED | `GatewayIT` (7), `CheckoutEndToEndIT.checkoutThroughTheGatewayWithRequestIds`; see `docs/architecture/gateway.md` |
 | Keycloak realm import (roles, PKCE public client, client-credential clients, no password grant, secrets as env placeholders) and Compose service | VALIDATED (local) | `KeycloakRealmIT` (3) on `quay.io/keycloak/keycloak:26.8.2`; Compose container healthy in about 80 s at about 590 MiB; claims checked by a local script that never printed tokens |
 | Catalog HTTP client: timeouts, failure mapping, tolerant reader | VALIDATED | `HttpCatalogClientTest` (WireMock, 5) |
 | Product batch lookup `GET /api/v1/products/lookup` | VALIDATED | `ProductApiIT` |
@@ -100,7 +101,8 @@ working, with evidence), **BLOCKED** (cannot run; prerequisite named), **PLANNED
 | Integration, Testcontainers PostgreSQL and Kafka (payment-service) | 17 | 0 | 0 | `./mvnw -Pintegration -pl services/payment-service verify` |
 | Unit (notification-worker) | 10 | 0 | 0 | `./mvnw -pl services/notification-worker test` |
 | Integration, Testcontainers PostgreSQL and Kafka (notification-worker) | 8 | 0 | 0 | `./mvnw -Pintegration -pl services/notification-worker verify` |
-| End to end, 5 service processes plus PostgreSQL, Kafka and a test issuer (integration-tests) | 8 | 0 | 0 | `./mvnw -Pintegration verify` |
+| Integration, WireMock upstream and issuer (api-gateway) | 7 | 0 | 0 | `./mvnw -Pintegration -pl services/api-gateway verify` |
+| End to end, 5 service processes and the gateway plus PostgreSQL, Kafka and a test issuer (integration-tests) | 9 | 0 | 0 | `./mvnw -Pintegration verify` |
 | Real Keycloak 26.8.2 with the realm import, plus product-service (integration-tests) | 3 | 0 | 0 | `./mvnw -Pintegration verify` | `./mvnw -Pintegration -pl services/order-service verify` |
 
 Coverage (product-service, unit + integration, JaCoCo): 96.0% of lines (453/472) and 79.4% of
@@ -184,12 +186,12 @@ branches (104/131). Reported but not gated until a baseline exists across busine
 | 8b | `c904578` feat(checkout): add compensation and reconciliation | yes | yes | `c904578` = `origin/main` |
 | 8c | `c9b3f08` test(checkout): verify checkout end to end across services | yes | yes | `c9b3f08` = `origin/main` |
 | 9a | `62bf650` feat(notifications): add idempotent confirmation worker | yes | yes | `62bf650` = `origin/main` |
-| 9b | see `git log` (subject `feat(security): enforce OIDC and resource ownership`) | pending | pending | pending |
+| 9b | `26b96cd` feat(security): enforce OIDC and resource ownership | yes | yes | `26b96cd` = `origin/main` |
+| 9c | see `git log` (subject `feat(gateway): add secured API entrypoint`) | pending | pending | pending |
 
 ## Blockers
 
 1. **No Jenkins controller:** the pipeline is unexecuted. Local equivalents are reported instead.
-2. **No authentication yet** (milestone 9): catalog admin routes are open but bound to loopback.
 
 Resolved: Docker Desktop was installed but stopped. It was started on 2026-11-28 (WSL2 backend
 already configured, no elevation or installation needed).

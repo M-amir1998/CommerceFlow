@@ -4,29 +4,32 @@ Updated at the end of every milestone. Start a new session by reading this file 
 `PROJECT_STATUS.md`, then run `git status`, `git log --oneline -5` and `git fetch` to compare
 with `origin/main`.
 
-## Immediately next: milestone 9, part 3 (gateway)
+## Immediately next: milestone 10 (Redis and resilience)
 
-Parts 1-2 are done: the notification worker, and Keycloak with OIDC in every service (see
-`docs/architecture/security.md`).
+Milestone 9 is complete: the notification worker, Keycloak with OIDC in every service, and the
+API gateway (see `docs/architecture/gateway.md`).
 
-1. `services/api-gateway`: Spring Cloud Gateway (server-webflux, release train 2025.1.5).
-   - Routes only for the catalog (`/api/v1/products/**`) and order (`/api/v1/orders/**`) APIs. No
-     `/internal`, `/admin` or actuator exposure by default.
-   - JWT validation as an early check (the services still validate).
-   - A request id (`X-Request-Id`): generated if absent, a bounded format if present, echoed
-     back and forwarded.
-   - Request size limits, connect and response timeouts, and RFC 9457 error mapping for
-     upstream failures.
-2. Tests: route allowlist, rejection of `/internal` and `/admin`, size limit, timeout mapping,
-   request-id propagation, and tokens checked at the edge. Add the gateway to the end-to-end
-   platform and drive one checkout through it.
+1. **Product read cache** (product-service): cache-aside in Redis for `GET /api/v1/products/{id}`
+   only, with namespaced and versioned keys, a TTL, eviction after commit and a circuit breaker.
+   On Redis failure, reads go to PostgreSQL. The price lookup used by the order service never
+   reads the cache. Tests cover staleness after a failed eviction and outage behavior.
+2. **Gateway rate limiting**: a Redis token bucket (Lua, atomic), keyed by token subject for
+   order writes and by client address for catalog reads. Order writes fail closed (503) when
+   Redis is unavailable; catalog reads fail open, with a counter. Responses are 429
+   problem+json with `Retry-After`.
+3. **Order service to catalog**: a Resilience4j circuit breaker and bulkhead around the price
+   lookup, with observable state transitions. Still no retries (see `HttpCatalogClient`). The
+   503 response creates no order.
+4. Explicit bounds in every service (Tomcat threads, pools, consumer concurrency), documented in
+   one table.
+5. A measured baseline vs cache comparison (synthetic, local, with the method stated).
 
 ## Known follow-ups
 
 - Upgrade to Spring Boot 4.2.x and Spring Cloud 2026.0.x once springdoc supports it.
 - Re-test google-java-format 1.37.0 with newer Spotless releases.
 - Run the `Jenkinsfile` on a real Jenkins agent. Until then, report only local equivalents.
-- Add a request-body size limit per service (Tomcat does not cap JSON bodies), together with
-  the gateway limits in milestone 9.
+- Add a request-body size limit per service (Tomcat does not cap JSON bodies). The gateway
+  enforces 64 KB for public traffic, but the service ports are reachable directly.
 - Consider keyset pagination for large catalogs. Offset paging is bounded by `max-page-number`.
 - Purge expired idempotency records (retention P1D) with a bounded job.

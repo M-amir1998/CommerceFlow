@@ -34,8 +34,8 @@ import org.testcontainers.utility.MountableFile;
 /**
  * The whole platform for end-to-end tests: PostgreSQL with every service database (created by the
  * real init script), one Kafka broker with the real topics, a test-only OIDC issuer, and the five
- * service jars running as separate processes. Everything is synthetic and local; tokens are signed
- * with a key generated for this run only.
+ * service jars plus the gateway running as separate processes. Everything is synthetic and local;
+ * tokens are signed with a key generated for this run only.
  */
 final class Platform implements AutoCloseable {
 
@@ -78,7 +78,8 @@ final class Platform implements AutoCloseable {
                     .withBody(new JWKSet(signingKey.toPublicJWK()).toString())));
 
     Map<String, Integer> ports = new HashMap<>();
-    for (String s : List.of("product", "inventory", "payment", "order", "notification")) {
+    for (String s :
+        List.of("product", "inventory", "payment", "order", "notification", "gateway")) {
       ports.put(s, ServiceProcess.freePort());
     }
     start(
@@ -130,6 +131,15 @@ final class Platform implements AutoCloseable {
             jdbc("notifications"),
             "NOTIFICATIONS_DB_PASSWORD",
             "synthetic-notifications"));
+    start(
+        "gateway",
+        "api-gateway",
+        ports,
+        Map.of(
+            "CATALOG_BASE_URL",
+            "http://127.0.0.1:" + ports.get("product"),
+            "ORDERS_BASE_URL",
+            "http://127.0.0.1:" + ports.get("order")));
     for (ServiceProcess s : services.values()) {
       s.awaitReady();
     }
