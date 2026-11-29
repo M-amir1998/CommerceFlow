@@ -94,6 +94,27 @@ class ProductApiIT extends PostgresIntegrationTest {
   }
 
   @Test
+  void lookupReturnsKnownSkusInOneCallAndOmitsUnknownOnes() throws Exception {
+    for (String sku : new String[] {"LOOK-1", "LOOK-2"}) {
+      mvc.perform(
+              post("/api/v1/admin/products")
+                  .contentType(MediaType.APPLICATION_JSON)
+                  .content(
+                      "{\"sku\": \""
+                          + sku
+                          + "\", \"name\": \"x\","
+                          + " \"price\": {\"amountMinor\": 250, \"currency\": \"EUR\"}}"))
+          .andExpect(status().isCreated());
+    }
+    mvc.perform(get("/api/v1/products/lookup").param("skus", "look-1,LOOK-2,NOPE-9"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.items.length()").value(2))
+        .andExpect(jsonPath("$.items[0].price.amountMinor").value(250));
+    mvc.perform(get("/api/v1/products/lookup").param("skus", ""))
+        .andExpect(status().isBadRequest());
+  }
+
+  @Test
   void duplicateSkuOverHttpIs409() throws Exception {
     String body =
         """

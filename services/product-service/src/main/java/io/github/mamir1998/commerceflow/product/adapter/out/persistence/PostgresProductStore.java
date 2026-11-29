@@ -59,6 +59,13 @@ class PostgresProductStore implements ProductStore {
   }
 
   @Override
+  public List<Product> findBySkus(List<Sku> skus) {
+    return jpa.findBySkuIn(skus.stream().map(Sku::value).toList()).stream()
+        .map(PostgresProductStore::toDomain)
+        .toList();
+  }
+
+  @Override
   public Product insert(Product product) {
     ProductEntity entity =
         new ProductEntity(

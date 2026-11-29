@@ -4,25 +4,22 @@ Updated at the end of every milestone. Start a new session by reading this file 
 `PROJECT_STATUS.md`, then run `git status`, `git log --oneline -5` and `git fetch` to compare
 with `origin/main`.
 
-## Immediately next: milestone 4 (order domain and API)
+## Immediately next: milestone 5 (event contracts and Kafka)
 
-Milestones 1-3 are done. The order service is next:
-
-1. Create the `services/order-service` module, with an `orders` database added to the init script,
-   `.env.example` and compose.yaml, then run `scripts/provision-databases.sh`.
-2. Domain: `Order` aggregate, `OrderLine` with frozen unit price and catalog version, server-
-   computed total in one currency, explicit state enum (PENDING ... CONFIRMED / FAILED /
-   COMPENSATING / MANUAL_REVIEW), and a transition guard table with unit tests.
-3. Idempotency: an `idempotency_key` table with a unique `(customer_id, key)` and a SHA-256
-   canonical request hash. The same key and body returns the same order; the same key with a
-   different body is 409. Write the key, the order and the initial outbox row in one transaction.
-   On a unique violation, read the winner in a fresh transaction.
-4. API: `POST /api/v1/orders` (202 + Location), `GET /api/v1/orders/{id}`, and
-   `GET /api/v1/orders` with keyset pagination. Until milestone 9 the customer comes from a
-   clearly labelled test-only header.
-5. Price lookup through a port with a fake in tests (the product-service HTTP client comes with a
-   timeout).
-6. Tests: concurrent identical requests produce one order; a different body is 409; validation.
+1. Check the Apache Kafka KRaft image (`apache/kafka`): pin a tag and digest, add it to compose.yaml
+   (single broker, loopback listener for host tests, internal listener for containers, small
+   retention, memory limit).
+2. Create a `contracts/events` Maven module with immutable envelope and payload records only
+   (eventId, eventType, schemaVersion, occurredAt, producer, aggregateType, aggregateId,
+   aggregateVersion, correlationId, causationId, payload), JSON Schemas under
+   `contracts/events/schemas`, and example messages under `contracts/examples`.
+3. Topics: `inventory.commands`, `inventory.events`, `payment.commands`, `payment.events`,
+   `order.events`. Key is the order id (ordering is per partition only).
+4. Contract tests: examples validate against the schemas; additive (backward-compatible)
+   evolution; unknown major versions are rejected; no Java native serialization and no
+   type-info deserialization.
+5. A real-broker smoke test with Testcontainers Kafka: produce an envelope and consume it, with
+   the correlation id preserved in headers.
 
 ## Known follow-ups
 
@@ -32,3 +29,6 @@ Milestones 1-3 are done. The order service is next:
 - Add a request-body size limit per service (Tomcat does not cap JSON bodies), together with
   the gateway limits in milestone 9.
 - Consider keyset pagination for large catalogs. Offset paging is bounded by `max-page-number`.
+- Purge expired idempotency records (retention P1D) with a bounded job.
+- Order events currently carry a provisional `OrderPlaced` v1 payload; align it with the
+  milestone 5 contracts before anything consumes it.

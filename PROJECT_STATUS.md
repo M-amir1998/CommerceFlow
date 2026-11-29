@@ -8,7 +8,7 @@ working, with evidence), **BLOCKED** (cannot run; prerequisite named), **PLANNED
 | Repository | https://github.com/M-amir1998/CommerceFlow |
 | Version | 0.1.0-SNAPSHOT (no release tagged) |
 | Branch | `main` |
-| Current milestone | 3 complete; next is 4 (order domain and API) |
+| Current milestone | 4 complete; next is 5 (event contracts and Kafka) |
 | Last verified remote SHA | see the Git verification log below |
 | Tested OS | Windows 11 Pro 10.0.26300, Git Bash and Windows PowerShell 5.1 |
 | Hardware | 12 logical CPUs, 15.6 GiB RAM, about 70 GiB free disk |
@@ -23,7 +23,7 @@ working, with evidence), **BLOCKED** (cannot run; prerequisite named), **PLANNED
 | 1 | Foundation | VALIDATED (local) | `./mvnw clean verify`: BUILD SUCCESS, 32 tests, 0 failures, 0 skipped, SpotBugs 0 findings, Enforcer passed |
 | 2 | Catalog and PostgreSQL | VALIDATED (local) | `./mvnw clean verify -Pintegration`: 68 unit + 14 integration tests, 0 failures, 0 skipped; SpotBugs 0; manual smoke run of the jar against Compose PostgreSQL (create, stale update gives 412, wrong currency gives 400, list, actuator/env hidden). EXPLAIN study: VALIDATED, see `docs/benchmarks/catalog-query-plans.md` (run `20261128T232911Z`, 200k synthetic rows) |
 | 3 | Inventory concurrency | VALIDATED (local) | inventory-service: 45 unit + 40 integration tests, 0 failures, 0 skipped; SpotBugs 0; manual smoke run of the jar (scheduled expiry observed) |
-| 4 | Order domain and API | PLANNED | |
+| 4 | Order domain and API | VALIDATED (local) | order-service: 40 unit + 17 integration tests, 0 failures, 0 skipped; SpotBugs 0. Manual jar run: health UP without Keycloak; anonymous, forged (`alg: none`) and actuator requests answered 401 |
 | 5 | Event contracts and Kafka | PLANNED | |
 | 6 | Outbox and inbox | PLANNED | |
 | 7 | Simulated payment | PLANNED | |
@@ -55,7 +55,13 @@ working, with evidence), **BLOCKED** (cannot run; prerequisite named), **PLANNED
 | Unsafe read-then-write baseline (test-only teaching code) | VALIDATED | `UnsafeReadThenWriteBaselineIT`: 5 buyers promised 1 unit; the real service grants it once |
 | Stock movement ledger and conservation check | VALIDATED | `InventoryInvariants`, run after every inventory concurrency/rules test |
 | Inventory commit/release/reverse/expiry, tombstones, scheduled expiry worker | VALIDATED | `ReservationLifecycleIT` (13, including 2 races x 3 repetitions), `ReservationTransitionsTest` (32), `InventoryApiIT`; manual run |
-| Order, payment, notification services; contracts, Kafka, Redis, Keycloak | PLANNED | |
+| Order placement: idempotency key per customer, canonical request hash, frozen prices, 202 + Location | VALIDATED | `OrderIdempotencyIT` (9, including 10 concurrent identical requests x 3), `OrderApiIT` (7) |
+| Order state transition table | VALIDATED (unit) | `OrderDomainTest` (28) |
+| Order API security: JWT resource server, roles, object-level authorization (non-owner gets 404) | VALIDATED with Spring Security test JWTs; real Keycloak tokens PLANNED (milestone 9) | `OrderApiIT` |
+| Catalog HTTP client: timeouts, failure mapping, tolerant reader | VALIDATED | `HttpCatalogClientTest` (WireMock, 5) |
+| Product batch lookup `GET /api/v1/products/lookup` | VALIDATED | `ProductApiIT` |
+| Outbox row written atomically with the order | VALIDATED | `OrderIdempotencyIT`; relay PLANNED (milestone 6) |
+| Payment, notification services; contracts, Kafka, Redis, Keycloak | PLANNED | |
 | Integration tests (Testcontainers) | VALIDATED | Docker Desktop started 2026-11-28; 14 ITs pass |
 | Jenkins pipeline | IMPLEMENTED, not executed | No Jenkins controller available. Local equivalents ran (see below). |
 | Compose, Helm, images | PLANNED | |
@@ -67,9 +73,11 @@ working, with evidence), **BLOCKED** (cannot run; prerequisite named), **PLANNED
 | Suite | Pass | Fail | Skip | Command |
 |---|---|---|---|---|
 | Unit + web slice + ArchUnit (product-service) | 68 | 0 | 0 | `./mvnw clean verify` |
-| Integration, Testcontainers PostgreSQL (product-service) | 14 | 0 | 0 | `./mvnw clean verify -Pintegration` |
+| Integration, Testcontainers PostgreSQL (product-service) | 15 | 0 | 0 | `./mvnw clean verify -Pintegration` |
 | Unit + ArchUnit (inventory-service) | 45 | 0 | 0 | `./mvnw -pl services/inventory-service verify` |
 | Integration, Testcontainers PostgreSQL (inventory-service) | 40 | 0 | 0 | `./mvnw -Pintegration -pl services/inventory-service verify` |
+| Unit + WireMock + ArchUnit (order-service) | 40 | 0 | 0 | `./mvnw -pl services/order-service verify` |
+| Integration, Testcontainers PostgreSQL (order-service) | 17 | 0 | 0 | `./mvnw -Pintegration -pl services/order-service verify` |
 
 Coverage (product-service, unit + integration, JaCoCo): 96.0% of lines (453/472) and 79.4% of
 branches (104/131). Reported but not gated until a baseline exists across business modules.
@@ -86,6 +94,9 @@ branches (104/131). Reported but not gated until a baseline exists across busine
 | Every stock change is in the movement ledger (conservation) | VALIDATED (`InventoryInvariants`) |
 | Reservation never both committed and released; expiry vs commit decided once | VALIDATED (`ReservationLifecycleIT` races) |
 | Reversal restores on-hand exactly once | VALIDATED (`committedStockCannotBeReleasedButCanBeReversedExactlyOnce`) |
+| One order per (customer, Idempotency-Key); same key with a different request gives 409 | VALIDATED (`OrderIdempotencyIT`) |
+| Client cannot set price, total, customer or status | VALIDATED (`clientsCannotSendPricesTotalsOrCustomerIds`) |
+| Customer A cannot read customer B's order | VALIDATED with test JWTs (`customersCannotSeeEachOthersOrdersButOperationsAdminsCan`) |
 | Stock, reservation, idempotency, saga, payment invariants | PLANNED |
 
 ## Decisions made without explicit guidance
@@ -109,6 +120,8 @@ branches (104/131). Reported but not gated until a baseline exists across busine
 - **Rejections are stored, not retried:** a retried reserve gets the same answer even after restocking, so late or duplicate commands cannot flip a failed order.
 - **Late commit expires instead of committing:** the deadline is decided by the clock under the row lock, not by worker timing.
 - **Release before reserve leaves a tombstone**, so a late reserve cannot leak stock.
+- **Order API secured with JWT from milestone 4** instead of a temporary trusted header (the brief forbids trusting identity headers). Keycloak wiring comes in milestone 9.
+- **Batch catalog lookup** added to product-service, so one bounded call prices a whole order instead of up to 50.
 - **Group id `io.github.m-amir1998.commerceflow`, package `io.github.mamir1998.commerceflow`:**
   based on a namespace the owner controls (GitHub), not an unowned domain.
 
@@ -120,7 +133,8 @@ branches (104/131). Reported but not gated until a baseline exists across busine
 | 2 | `0b2afb4` feat(catalog): add transactional product catalog | yes | yes | `0b2afb4` = `origin/main` |
 | 2b | `9737f6e` docs(catalog): add measured query-plan study | yes | yes | `9737f6e` = `origin/main` |
 | 3a | `afb506a` feat(inventory): enforce atomic stock reservations | yes | yes | `afb506a` = `origin/main` |
-| 3b | see `git log` (subject `feat(inventory): add reservation lifecycle and expiry`) | pending | pending | pending |
+| 3b | `c17bb95` feat(inventory): add reservation lifecycle and expiry | yes | yes | `c17bb95` = `origin/main` |
+| 4 | see `git log` (subject `feat(orders): add idempotent order creation and state model`) | pending | pending | pending |
 
 ## Blockers
 

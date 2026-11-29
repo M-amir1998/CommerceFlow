@@ -32,6 +32,14 @@ final class InMemoryProductStore implements ProductStore {
   }
 
   @Override
+  public List<Product> findBySkus(List<Sku> skus) {
+    return rows.values().stream()
+        .filter(p -> skus.contains(p.sku()))
+        .map(InMemoryProductStore::copy)
+        .toList();
+  }
+
+  @Override
   public Product insert(Product product) {
     if (findBySku(product.sku()).isPresent()) {
       throw new DuplicateSkuException(product.sku());

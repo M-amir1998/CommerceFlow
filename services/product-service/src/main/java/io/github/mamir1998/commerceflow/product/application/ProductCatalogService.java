@@ -8,6 +8,7 @@ import io.github.mamir1998.commerceflow.product.domain.Sku;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -87,6 +88,22 @@ public class ProductCatalogService {
   public Product getBySku(String rawSku) {
     Sku sku = Sku.of(rawSku);
     return store.findBySku(sku).orElseThrow(() -> new ProductNotFoundException("SKU " + sku));
+  }
+
+  /** Maximum SKUs per {@link #lookup} call, which bounds the query and the response size. */
+  public static final int MAX_LOOKUP_SKUS = 50;
+
+  /**
+   * Current price, version and status for up to {@value #MAX_LOOKUP_SKUS} SKUs in one query. Used
+   * by the order service to snapshot prices; inactive products are returned with their status so
+   * the caller can decide, and unknown SKUs are omitted.
+   */
+  @Transactional(readOnly = true)
+  public List<Product> lookup(List<String> rawSkus) {
+    if (rawSkus.isEmpty() || rawSkus.size() > MAX_LOOKUP_SKUS) {
+      throw new InvalidQueryException("skus", "must list 1 to " + MAX_LOOKUP_SKUS + " SKUs");
+    }
+    return store.findBySkus(rawSkus.stream().map(Sku::of).distinct().toList());
   }
 
   @Transactional(readOnly = true)

@@ -2,6 +2,7 @@ package io.github.mamir1998.commerceflow.product.application;
 
 import io.github.mamir1998.commerceflow.product.domain.Product;
 import io.github.mamir1998.commerceflow.product.domain.Sku;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -15,6 +16,9 @@ public interface ProductStore {
   Optional<Product> findById(UUID id);
 
   Optional<Product> findBySku(Sku sku);
+
+  /** Products for the given SKUs, in one query; unknown SKUs are simply absent. */
+  List<Product> findBySkus(List<Sku> skus);
 
   /**
    * Inserts a new product.

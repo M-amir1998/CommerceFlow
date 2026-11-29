@@ -8,6 +8,13 @@ All notable changes are documented here. The format follows
 
 ### Added
 
+- Order service: idempotent `POST /api/v1/orders` (ADR 0005) with a canonical request hash,
+  frozen catalog prices and a server-computed total, 202 + Location, `GET` by id with
+  object-level authorization, keyset-paginated history, the order state transition table,
+  and an `OrderPlaced` outbox row written in the same transaction. Secured as an OAuth2
+  resource server (JWT, Keycloak realm roles).
+- Product service: batch lookup `GET /api/v1/products/lookup?skus=...` (up to 50 SKUs).
+- Catalog HTTP client with connect and read timeouts, tested against WireMock.
 - Inventory reservation lifecycle: commit, release and reverse with a tested transition table,
   clock-based deadlines (a late commit expires), release tombstones for out-of-order commands,
   and a `SKIP LOCKED` expiry worker (one reservation per transaction, scheduled, bounded).

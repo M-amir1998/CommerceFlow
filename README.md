@@ -4,9 +4,10 @@ Event-driven e-commerce microservices platform built with Java 21 and Spring Boo
 learning and portfolio project: the goal is a backend whose transactional correctness, failure
 handling and engineering trade-offs can be explained, reproduced and tested independently.
 
-> **Status: early development (milestone 3 of 16).** The build foundation, a catalog service and
-> an inventory service (concurrency-safe reservations and their lifecycle) exist on PostgreSQL. The
-> checkout workflow (orders, payments, saga, Kafka) is not implemented yet. [PROJECT_STATUS.md](PROJECT_STATUS.md) lists what is
+> **Status: early development (milestone 4 of 16).** A catalog service, an inventory service
+> (concurrency-safe reservations) and an order service (idempotent, JWT-secured order placement)
+> exist on PostgreSQL. They are not connected by events yet: Kafka, payments and the checkout saga
+> come next, so orders currently stay PENDING. [PROJECT_STATUS.md](PROJECT_STATUS.md) lists what is
 > VALIDATED and with which evidence. No benchmarks have been run.
 
 ## The problem
@@ -49,6 +50,7 @@ business effects. Details: [docs/architecture/overview.md](docs/architecture/ove
 | Flyway migrations, DB CHECK/UNIQUE constraints, concurrency tests (duplicate-SKU race, lost-update race) | Implemented, passing |
 | OpenAPI 3.1 contract with drift test | `contracts/openapi/product-service.json` |
 | Inventory service: all-or-nothing, idempotent stock reservations with a global lock order; audited stock movements | Implemented. Tests show no oversell (40 buyers, 10 units), no deadlock and no duplicate holds, against real PostgreSQL |
+| Order service: `POST /orders` with `Idempotency-Key` (one order per customer and key, also under concurrency), frozen prices, 202 + Location, keyset history, JWT roles and object-level authorization, transactional outbox row | Implemented, tested against real PostgreSQL with test JWTs |
 | Compose file with PostgreSQL (per-service databases and non-superuser roles) | Implemented, started locally |
 | ArchUnit layering rules | Implemented, passing |
 | Jenkinsfile (lean stages) | Written, **not yet executed on a Jenkins controller** |
@@ -144,7 +146,8 @@ demonstrates it.
 
 ```text
 services/product-service   catalog service
-services/inventory-service stock and reservations (more services arrive milestone by milestone)
+services/inventory-service stock and reservations
+services/order-service     orders and idempotent checkout API (more services arrive milestone by milestone)
 contracts/openapi          committed OpenAPI documents, checked by contract tests
 deployment/compose         PostgreSQL bootstrap for the Compose stack (compose.yaml at the root)
 config/spotbugs            static-analysis exclusions (each one justified)
@@ -157,7 +160,7 @@ Jenkinsfile                CI pipeline (Jenkins only)
 
 - [Project status](PROJECT_STATUS.md): what is implemented, validated or blocked, with evidence
 - [Implementation plan](docs/development/IMPLEMENTATION_PLAN.md) and [next steps](docs/development/NEXT_STEPS.md)
-- [Architecture overview](docs/architecture/overview.md), [catalog service](docs/architecture/catalog-service.md), [inventory service](docs/architecture/inventory-service.md) and [dependency matrix](docs/architecture/dependency-matrix.md)
+- [Architecture overview](docs/architecture/overview.md), [catalog service](docs/architecture/catalog-service.md), [inventory service](docs/architecture/inventory-service.md), [order service](docs/architecture/order-service.md) and [dependency matrix](docs/architecture/dependency-matrix.md)
 - [Architecture decision records](docs/adr/)
 - [Jenkins CI](docs/ci/jenkins.md)
 - [Contributing](CONTRIBUTING.md) and [security policy](SECURITY.md)

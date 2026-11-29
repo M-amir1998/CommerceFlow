@@ -7,6 +7,7 @@ import io.github.mamir1998.commerceflow.product.application.ProductCatalogServic
 import io.github.mamir1998.commerceflow.product.application.ProductSearch;
 import io.github.mamir1998.commerceflow.product.domain.Product;
 import io.github.mamir1998.commerceflow.product.domain.ProductStatus;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -55,6 +56,18 @@ class ProductController {
   @GetMapping("/by-sku/{sku}")
   ResponseEntity<ProductResponse> getBySku(@PathVariable String sku) {
     return withETag(catalog.getBySku(sku));
+  }
+
+  /** Products currently listed for the given SKUs, e.g. {@code ?skus=MUG-1,LAMP-1}. */
+  record LookupResponse(List<ProductResponse> items) {
+    LookupResponse {
+      items = List.copyOf(items);
+    }
+  }
+
+  @GetMapping("/lookup")
+  LookupResponse lookup(@RequestParam List<String> skus) {
+    return new LookupResponse(catalog.lookup(skus).stream().map(ProductResponse::from).toList());
   }
 
   static ResponseEntity<ProductResponse> withETag(Product product) {

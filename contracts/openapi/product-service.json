@@ -315,6 +315,35 @@
         "tags" : [ "product-controller" ]
       }
     },
+    "/api/v1/products/lookup" : {
+      "get" : {
+        "operationId" : "lookup",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "skus",
+          "required" : true,
+          "schema" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LookupResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "product-controller" ]
+      }
+    },
     "/api/v1/products/{id}" : {
       "get" : {
         "operationId" : "get",
@@ -363,6 +392,17 @@
           }
         },
         "required" : [ "name", "price", "sku" ]
+      },
+      "LookupResponse" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ProductResponse"
+            }
+          }
+        }
       },
       "MoneyDto" : {
         "type" : "object",

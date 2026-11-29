@@ -47,7 +47,8 @@ contract test (`OpenApiContractIT`) fails if the running code drifts from it.
 |---|---|---|---|
 | `GET /products` | Active products; `skuPrefix`, `minPrice`, `maxPrice`, `sort`, `page`, `size` | 200 | 400 `INVALID_QUERY` |
 | `GET /products/{id}` | One product (any status), `ETag` = version | 200 | 404 `PRODUCT_NOT_FOUND` |
-| `GET /products/by-sku/{sku}` | Lookup by business key (used by the order service) | 200 | 404 |
+| `GET /products/by-sku/{sku}` | Lookup by business key | 200 | 404 |
+| `GET /products/lookup?skus=A,B` | Batch lookup of 1-50 SKUs in one query (used by the order service to snapshot prices); unknown SKUs omitted, inactive ones returned with status | 200 | 400 `INVALID_QUERY` |
 | `POST /admin/products` | Create | 201 + `Location` + `ETag` | 400 `VALIDATION_FAILED`, `CURRENCY_NOT_SUPPORTED`; 409 `DUPLICATE_SKU` |
 | `PUT /admin/products/{id}` | Replace name and price; requires `If-Match` | 200 | 428 `PRECONDITION_REQUIRED`; 412 `STALE_VERSION` |
 | `POST /admin/products/{id}/deactivate` and `/activate` | Lifecycle; requires `If-Match`; idempotent | 200 | 428, 412 |

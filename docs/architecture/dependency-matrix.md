@@ -36,6 +36,8 @@ Verified on 2026-11-28/29, Windows 11 Pro, Temurin 21.0.13.1+2, Docker Engine 29
 | Flyway (core + database-postgresql) | 12.4.0 | resolved |
 | PostgreSQL JDBC driver | 42.7.14 | resolved |
 | Testcontainers (junit-jupiter, postgresql) | 2.0.5 | resolved; `org.testcontainers.postgresql.PostgreSQLContainer` |
+| Spring Security (OAuth2 resource server, test) | managed by Boot 4.1.3 | resolved (order-service) |
+| WireMock standalone (not in Boot BOM) | 3.13.2 | resolved (order-service tests) |
 
 ## Container images
 
