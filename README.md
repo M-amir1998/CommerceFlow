@@ -9,8 +9,9 @@ handling and engineering trade-offs can be explained, reproduced and tested inde
 > connect them. The checkout saga (reserve, authorize, commit stock, capture, confirm, with
 > compensation and manual review) runs **end to end across the real services**: an automated suite
 > launches the service jars as processes against real Kafka and PostgreSQL. A notification
-> worker records each outcome to a local fake sink. Still to come: Keycloak, gateway, Redis,
-> the full Compose stack, observability and benchmarks. [PROJECT_STATUS.md](PROJECT_STATUS.md) lists what is
+> worker records each outcome to a local fake sink. Every HTTP service validates Keycloak tokens
+> itself (tested against the real Keycloak image). Still to come: gateway, Redis, the full
+> Compose stack, observability and benchmarks. [PROJECT_STATUS.md](PROJECT_STATUS.md) lists what is
 > VALIDATED and with which evidence. No benchmarks have been run.
 
 ## The problem
@@ -59,7 +60,8 @@ business effects. Details: [docs/architecture/overview.md](docs/architecture/ove
 | Simulated payment service: idempotent authorize/capture/void/refund, append-only ledger, reconciliation of crashes and ambiguous timeouts | Implemented; tests show one charge per operation under duplicates, crashes, timeouts and races |
 | Checkout saga with compensation (release; void; reverse+void), manual review, deadlines and an audited operator retry | Implemented; tested in-service and end to end |
 | Notification worker: one notification per order outcome (inbox plus unique business key), retried delivery to a local fake sink, synthetic `example.invalid` recipients only | Implemented; tested on a real broker and end to end |
-| End-to-end suite: 5 service processes, real Kafka and PostgreSQL, test-only token issuer | 7 scenarios pass, including 20 concurrent buyers for 5 units (exactly 5 confirmed) |
+| OIDC in every service: Keycloak realm import (PKCE public client, client-credential automation clients, no password grant), audience check, realm roles, deny by default | Implemented; tested per service, end to end with forged tokens, and against the real Keycloak image |
+| End-to-end suite: 5 service processes, real Kafka and PostgreSQL, test-only token issuer | 8 scenarios pass, including 20 concurrent buyers for 5 units (exactly 5 confirmed) and forged-token rejection |
 | Compose file with PostgreSQL (per-service databases and non-superuser roles) and one Kafka broker (KRaft) | Implemented, started locally |
 | ArchUnit layering rules | Implemented, passing |
 | Jenkinsfile (lean stages) | Written, **not yet executed on a Jenkins controller** |
@@ -159,6 +161,7 @@ services/inventory-service stock and reservations
 services/order-service     orders and idempotent checkout API
 services/payment-service   simulated payments, ledger and reconciliation
 libs/messaging             outbox relay, inbox, DLQ wiring (mechanism only, ADR 0007)
+libs/security              resource-server baseline: Keycloak roles, stateless (ADR 0009)
 integration-tests          end-to-end suite launching the service jars (needs Docker)
 contracts/events           message envelope, payload records, JSON Schemas, codec
 contracts/examples         one example message per type (validated by tests)
@@ -174,7 +177,7 @@ Jenkinsfile                CI pipeline (Jenkins only)
 
 - [Project status](PROJECT_STATUS.md): what is implemented, validated or blocked, with evidence
 - [Implementation plan](docs/development/IMPLEMENTATION_PLAN.md) and [next steps](docs/development/NEXT_STEPS.md)
-- [Architecture overview](docs/architecture/overview.md), [catalog service](docs/architecture/catalog-service.md), [inventory service](docs/architecture/inventory-service.md), [order service](docs/architecture/order-service.md), [payments](docs/architecture/payment-service.md), [checkout saga](docs/architecture/checkout-saga.md), [notifications](docs/architecture/notification-worker.md), [messaging](docs/architecture/messaging.md) and [dependency matrix](docs/architecture/dependency-matrix.md)
+- [Architecture overview](docs/architecture/overview.md), [catalog service](docs/architecture/catalog-service.md), [inventory service](docs/architecture/inventory-service.md), [order service](docs/architecture/order-service.md), [payments](docs/architecture/payment-service.md), [checkout saga](docs/architecture/checkout-saga.md), [notifications](docs/architecture/notification-worker.md), [security](docs/architecture/security.md), [messaging](docs/architecture/messaging.md) and [dependency matrix](docs/architecture/dependency-matrix.md)
 - [Architecture decision records](docs/adr/)
 - [Jenkins CI](docs/ci/jenkins.md)
 - [Contributing](CONTRIBUTING.md) and [security policy](SECURITY.md)

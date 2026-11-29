@@ -13,10 +13,12 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
 
 /** HTTP contract of the inventory service against real PostgreSQL. */
 @AutoConfigureMockMvc
+@WithMockUser(roles = {"inventory-admin", "internal-service"})
 class InventoryApiIT extends PostgresIntegrationTest {
 
   @Autowired private MockMvc mvc;

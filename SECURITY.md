@@ -14,6 +14,11 @@ spare-time project, so responses are best effort.
 ## Scope and secure-by-default rules
 
 - Local services bind to `127.0.0.1` by default. Containers opt in to `0.0.0.0` explicitly.
+- Every HTTP service validates bearer tokens itself (issuer, audience, signature, expiry) and
+  denies routes it does not declare; see `docs/architecture/security.md`.
+- The Keycloak realm in `deployment/keycloak/` contains no secrets: client secrets and demo
+  passwords are environment placeholders, generated locally into the git-ignored `.env`.
+  Keycloak runs in development mode only.
 - Error responses never include stack traces or internal messages.
 - Only placeholder values belong in `.env.example`. Real `.env` files are git-ignored.
 - The planned threat model (broken object-level authorization, injection, token misuse, replay,

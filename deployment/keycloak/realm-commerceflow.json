@@ -1,0 +1,146 @@
+{
+  "realm": "commerceflow",
+  "displayName": "CommerceFlow (local development)",
+  "enabled": true,
+  "sslRequired": "external",
+  "registrationAllowed": false,
+  "resetPasswordAllowed": false,
+  "rememberMe": false,
+  "loginWithEmailAllowed": false,
+  "duplicateEmailsAllowed": false,
+  "bruteForceProtected": true,
+  "failureFactor": 10,
+  "accessTokenLifespan": 300,
+  "ssoSessionIdleTimeout": 1800,
+  "ssoSessionMaxLifespan": 36000,
+  "revokeRefreshToken": true,
+  "refreshTokenMaxReuse": 0,
+  "passwordPolicy": "length(12) and notUsername",
+  "defaultSignatureAlgorithm": "RS256",
+  "roles": {
+    "realm": [
+      { "name": "customer", "description": "Places and reads own orders" },
+      { "name": "catalog-admin", "description": "Creates and changes products" },
+      { "name": "inventory-admin", "description": "Receives and adjusts stock" },
+      { "name": "operations-admin", "description": "Reads any order, payments and notifications; retries sagas" },
+      { "name": "internal-service", "description": "Service identity for internal routes" }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "commerceflow-web",
+      "name": "CommerceFlow web (public, PKCE)",
+      "enabled": true,
+      "publicClient": true,
+      "protocol": "openid-connect",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": ["http://127.0.0.1:*", "http://localhost:*"],
+      "webOrigins": ["+"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://127.0.0.1:*##http://localhost:*"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience commerceflow-api",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "commerceflow-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "commerceflow-ci-admin",
+      "name": "Automation: catalog, inventory and operations admin (client credentials)",
+      "enabled": true,
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${KC_CI_ADMIN_SECRET}",
+      "protocol": "openid-connect",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "protocolMappers": [
+        {
+          "name": "audience commerceflow-api",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "commerceflow-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "commerceflow-ci-customer",
+      "name": "Automation: synthetic customer (client credentials)",
+      "enabled": true,
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${KC_CI_CUSTOMER_SECRET}",
+      "protocol": "openid-connect",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "protocolMappers": [
+        {
+          "name": "audience commerceflow-api",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "commerceflow-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "service-account-commerceflow-ci-admin",
+      "enabled": true,
+      "serviceAccountClientId": "commerceflow-ci-admin",
+      "realmRoles": ["catalog-admin", "inventory-admin", "operations-admin"]
+    },
+    {
+      "username": "service-account-commerceflow-ci-customer",
+      "enabled": true,
+      "serviceAccountClientId": "commerceflow-ci-customer",
+      "realmRoles": ["customer"]
+    },
+    {
+      "username": "demo-customer",
+      "enabled": true,
+      "emailVerified": false,
+      "firstName": "Demo",
+      "lastName": "Customer",
+      "credentials": [
+        { "type": "password", "value": "${KC_DEMO_CUSTOMER_PASSWORD}", "temporary": false }
+      ],
+      "realmRoles": ["customer"]
+    },
+    {
+      "username": "demo-operator",
+      "enabled": true,
+      "emailVerified": false,
+      "firstName": "Demo",
+      "lastName": "Operator",
+      "credentials": [
+        { "type": "password", "value": "${KC_DEMO_OPERATOR_PASSWORD}", "temporary": false }
+      ],
+      "realmRoles": ["catalog-admin", "inventory-admin", "operations-admin"]
+    }
+  ]
+}

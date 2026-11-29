@@ -16,11 +16,13 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 /** Full product lifecycle over HTTP against real PostgreSQL. */
 @AutoConfigureMockMvc
+@WithMockUser(roles = "catalog-admin")
 class ProductApiIT extends PostgresIntegrationTest {
 
   @Autowired private MockMvc mvc;

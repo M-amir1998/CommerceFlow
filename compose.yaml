@@ -3,11 +3,11 @@
 # DEVELOPMENT TOPOLOGY ONLY: one PostgreSQL server hosting one logical database per service.
 # This is not highly available and not a production deployment.
 #
-# Today this file contains PostgreSQL and a single Kafka broker. Services, Redis and Keycloak are
+# Today this file contains PostgreSQL, a single Kafka broker and Keycloak. Services and Redis are
 # added in later milestones (see docs/development/IMPLEMENTATION_PLAN.md).
 #
 #   scripts/init-env.sh            # once: writes .env with random local passwords
-#   docker compose up -d --wait postgres kafka
+#   docker compose up -d --wait postgres kafka keycloak
 #   docker compose run --rm kafka-init        # create topics (idempotent)
 #   docker compose down            # stop (data is kept in the named volumes)
 name: commerceflow
@@ -113,6 +113,44 @@ services:
         limits:
           memory: 384M
     profiles: ["init"]
+
+  keycloak:
+    # Keycloak 26.8.2 in development mode (embedded dev-file database; realm imported at start).
+    # DEVELOPMENT ONLY: start-dev, plain HTTP on loopback, no production hardening. Digest
+    # verified 2026-11-29.
+    image: quay.io/keycloak/keycloak:26.8.2@sha256:7e66a96e4739239070aeaf72e4c5decf0f7f682cfc725b9f7ea2b336eaba38b3
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KC_BOOTSTRAP_ADMIN_USERNAME:-kc-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_BOOTSTRAP_ADMIN_PASSWORD:?run scripts/init-env.sh to add it to .env}
+      # Fixed public issuer, so tokens fetched on the host validate in every service.
+      KC_HOSTNAME: http://127.0.0.1:${KEYCLOAK_HOST_PORT:-8180}
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_HEALTH_ENABLED: "true"
+      KC_HTTP_ENABLED: "true"
+      # Placeholders in the realm import are resolved from these variables.
+      KC_CI_ADMIN_SECRET: ${KC_CI_ADMIN_SECRET:?run scripts/init-env.sh to add it to .env}
+      KC_CI_CUSTOMER_SECRET: ${KC_CI_CUSTOMER_SECRET:?run scripts/init-env.sh to add it to .env}
+      KC_DEMO_CUSTOMER_PASSWORD: ${KC_DEMO_CUSTOMER_PASSWORD:?run scripts/init-env.sh to add it to .env}
+      KC_DEMO_OPERATOR_PASSWORD: ${KC_DEMO_OPERATOR_PASSWORD:?run scripts/init-env.sh to add it to .env}
+      JAVA_OPTS_KC_HEAP: "-Xms256m -Xmx640m"
+    ports:
+      - "127.0.0.1:${KEYCLOAK_HOST_PORT:-8180}:8080"
+    volumes:
+      - ./deployment/keycloak/realm-commerceflow.json:/opt/keycloak/data/import/realm-commerceflow.json:ro
+    healthcheck:
+      # The image has no curl; bash's /dev/tcp asks the management port for readiness.
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q UP <&3"]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 30s
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+          cpus: "1.0"
+    restart: unless-stopped
 
 volumes:
   postgres-data:

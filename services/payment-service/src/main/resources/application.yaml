@@ -17,6 +17,14 @@ spring:
         # stock row; the wait surfaces as a retryable lock failure instead of an unbounded hang.
         options: "-c statement_timeout=5000 -c lock_timeout=2000 -c idle_in_transaction_session_timeout=10000"
 
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # Keycloak realm. Keys are discovered lazily on the first authenticated request.
+          issuer-uri: ${OIDC_ISSUER_URI:http://127.0.0.1:8180/realms/commerceflow}
+          audiences: ${OIDC_AUDIENCE:commerceflow-api}
+
   flyway:
     locations: classpath:db/migration
 

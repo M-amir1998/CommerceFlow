@@ -10,8 +10,8 @@
 | [0006](0006-kafka-at-least-once-with-idempotent-effects.md) | Kafka with at-least-once delivery and idempotent business effects | accepted |
 | [0007](0007-shared-messaging-mechanism-library.md) | A small shared library for the reliable-messaging mechanism | accepted |
 | [0008](0008-orchestrated-checkout-saga.md) | Orchestrated checkout saga, order of effects, and no distributed transaction | accepted |
+| [0009](0009-oidc-resource-servers-and-keycloak-realm.md) | Every service is an OIDC resource server; one versioned Keycloak realm | accepted |
 
-Planned (written when the corresponding milestone is implemented): security model; local
-resource profiles; Jenkins; why not distributed two-phase commit.
+Planned (written when the corresponding milestone is implemented): local resource profiles; Jenkins; why not distributed two-phase commit.
 
 New ADRs copy the structure of the existing ones: context, decision, consequences.

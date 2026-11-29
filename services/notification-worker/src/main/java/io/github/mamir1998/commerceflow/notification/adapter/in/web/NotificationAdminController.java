@@ -10,8 +10,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Read-only operator view of an order's notifications (role {@code operations-admin}; OIDC
- * enforcement arrives with the security step of milestone 9, until then loopback only).
+ * Read-only operator view of an order's notifications (role {@code operations-admin}, enforced in
+ * {@code SecurityConfig}).
  */
 @RestController
 @RequestMapping("/api/v1/admin/notifications")

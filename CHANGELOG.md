@@ -8,6 +8,18 @@ All notable changes are documented here. The format follows
 
 ### Added
 
+- OIDC in every HTTP service (ADR 0009): a shared `security-support` library (Keycloak
+  realm-role mapping, stateless bearer-token baseline) and per-service route rules that deny
+  anything undeclared. Catalog reads stay public; admin routes need `catalog-admin`,
+  `inventory-admin` or `operations-admin`; the internal reservation API needs
+  `internal-service`.
+- Keycloak 26.8.2 (pinned digest) in Compose with a versioned realm import
+  (`deployment/keycloak/`): roles, a PKCE public client, client-credential clients for
+  automation, no password grant, and secrets as environment placeholders. `init-env`
+  now also generates `*_SECRET` values.
+- Security tests: per-service route tests, an end-to-end scenario rejecting forged, expired,
+  misaddressed and unsigned tokens in all five processes, and `KeycloakRealmIT` against the
+  real Keycloak image.
 - Notification worker (`services/notification-worker`, port 8085, own `notifications`
   database): consumes `order.events`, records one notification per order and outcome
   (confirmed, failed, needs review) with an inbox and a unique business key, and delivers

@@ -59,8 +59,8 @@ when it comes back, because its consumer group resumes from its committed offset
 ## Operator API
 
 `GET /api/v1/admin/notifications?orderId=<uuid>` lists an order's notifications with status,
-attempts and last error. It is read-only, loopback-bound and returns no message bodies. OIDC
-(`operations-admin`) is added in the security step of milestone 9.
+attempts and last error. It is read-only, requires `operations-admin`
+([security](security.md)) and returns no message bodies.
 
 ## Configuration
 

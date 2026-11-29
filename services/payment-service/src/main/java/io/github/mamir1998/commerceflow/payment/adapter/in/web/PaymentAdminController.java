@@ -13,8 +13,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * Read-only operator view of an order's payment operations and ledger (role {@code
- * operations-admin}; OIDC enforcement arrives in milestone 9, until then loopback only). There is
- * deliberately no endpoint that edits payment state.
+ * operations-admin}, enforced in {@code SecurityConfig}). There is deliberately no endpoint that
+ * edits payment state.
  */
 @RestController
 @RequestMapping("/api/v1/admin/payments")

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Creates .env from .env.example, generating a random value for every *_PASSWORD placeholder.
+# Creates .env from .env.example, generating a random value for every *_PASSWORD and *_SECRET
+# placeholder.
 # If .env already exists, keys that are missing from it (added by newer milestones) are appended;
 # existing values are never changed. Generated values are never printed.
 set -euo pipefail
@@ -14,7 +15,7 @@ random_secret() {
 render() {
   # Prints an .env.example line with its password placeholder replaced by a random secret.
   local line="$1"
-  if [[ "$line" =~ ^([A-Z_]+_PASSWORD)=change-me ]]; then
+  if [[ "$line" =~ ^([A-Z_]+_(PASSWORD|SECRET))=change-me ]]; then
     echo "${BASH_REMATCH[1]}=$(random_secret)"
   else
     echo "$line"

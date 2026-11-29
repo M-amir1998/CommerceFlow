@@ -3,12 +3,15 @@ package io.github.mamir1998.commerceflow.e2e;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
+import com.nimbusds.jose.jwk.RSAKey;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -92,14 +95,14 @@ class CheckoutEndToEndIT {
             + "\",\"price\":{\"amountMinor\":"
             + priceMinor
             + ",\"currency\":\"EUR\"}}",
-        null,
+        platform.adminToken(),
         null,
         201);
     call(
         "POST",
         platform.base("inventory") + "/api/v1/admin/inventory/" + sku + "/receipts",
         "{\"quantity\":" + stock + ",\"reason\":\"e2e setup\"}",
-        null,
+        platform.adminToken(),
         null,
         200);
   }
@@ -144,7 +147,7 @@ class CheckoutEndToEndIT {
         "GET",
         platform.base("inventory") + "/api/v1/admin/inventory/" + sku,
         null,
-        null,
+        platform.adminToken(),
         null,
         200);
   }
@@ -155,7 +158,7 @@ class CheckoutEndToEndIT {
             "GET",
             platform.base("payment") + "/api/v1/admin/payments/" + orderId,
             null,
-            null,
+            platform.adminToken(),
             null,
             200)
         .get("ledger")
@@ -179,7 +182,7 @@ class CheckoutEndToEndIT {
                           + "/api/v1/admin/notifications?orderId="
                           + orderId,
                       null,
-                      null,
+                      platform.adminToken(),
                       null,
                       200)
                   .forEach(
@@ -260,6 +263,62 @@ class CheckoutEndToEndIT {
         404);
     call("GET", platform.base("order") + "/api/v1/orders/" + first, null, null, null, 401);
     assertThat(awaitTerminal("frank", first)).isEqualTo("CONFIRMED");
+  }
+
+  /**
+   * Real token validation in every service (not a test double): only a token signed by the issuer's
+   * key, for this issuer and audience, unexpired, with the right role, gets through.
+   */
+  @Test
+  void everyServiceRejectsForgedExpiredOrMisaddressedTokens() throws Exception {
+    RSAKey foreignKey = Platform.newKey();
+    RSAKey own = platform.signingKey();
+    Object roles =
+        Platform.roleClaim("customer", "catalog-admin", "inventory-admin", "operations-admin");
+    String wrongAudience =
+        platform.token(own, c -> c.audience("another-api").claim("realm_access", roles));
+    String wrongIssuer =
+        platform.token(
+            own, c -> c.issuer("http://127.0.0.1:1/realms/evil").claim("realm_access", roles));
+    String expired =
+        platform.token(
+            own,
+            c ->
+                c.issueTime(Date.from(Instant.now().minusSeconds(3600)))
+                    .expirationTime(Date.from(Instant.now().minusSeconds(1800)))
+                    .claim("realm_access", roles));
+    String foreign = platform.token(foreignKey, c -> c.claim("realm_access", roles));
+    String unsigned = platform.adminToken();
+    unsigned =
+        java.util.Base64.getUrlEncoder()
+                .withoutPadding()
+                .encodeToString(
+                    "{\"alg\":\"none\"}".getBytes(java.nio.charset.StandardCharsets.UTF_8))
+            + unsigned.substring(unsigned.indexOf('.'), unsigned.lastIndexOf('.') + 1);
+
+    List<String> protectedRoutes =
+        List.of(
+            platform.base("product") + "/api/v1/admin/products",
+            platform.base("inventory") + "/api/v1/admin/inventory/E2E-OK",
+            platform.base("order") + "/api/v1/orders",
+            platform.base("payment") + "/api/v1/admin/payments/" + UUID.randomUUID(),
+            platform.base("notification")
+                + "/api/v1/admin/notifications?orderId="
+                + UUID.randomUUID());
+    for (String url : protectedRoutes) {
+      for (String bad : List.of(wrongAudience, wrongIssuer, expired, foreign, unsigned)) {
+        call("GET", url, null, bad, null, 401);
+      }
+      call("GET", url, null, null, null, 401);
+    }
+    // Valid token, wrong role: authenticated but forbidden.
+    String customer = platform.token("mallory", "customer");
+    call("GET", protectedRoutes.get(0), null, customer, null, 403);
+    call("GET", protectedRoutes.get(1), null, customer, null, 403);
+    call("GET", protectedRoutes.get(3), null, customer, null, 403);
+    call("GET", protectedRoutes.get(4), null, customer, null, 403);
+    // The catalog stays publicly readable.
+    call("GET", platform.base("product") + "/api/v1/products", null, null, null, 200);
   }
 
   /** Twenty buyers race for five units across all services: exactly five orders confirm. */

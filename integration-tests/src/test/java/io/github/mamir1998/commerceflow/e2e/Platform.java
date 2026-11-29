@@ -15,21 +15,14 @@ import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
-import java.io.IOException;
-import java.net.ServerSocket;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import org.apache.kafka.clients.admin.Admin;
 import org.apache.kafka.clients.admin.AdminClientConfig;
 import org.apache.kafka.clients.admin.NewTopic;
@@ -47,40 +40,21 @@ import org.testcontainers.utility.MountableFile;
 final class Platform implements AutoCloseable {
 
   static final String ISSUER_PATH = "/realms/e2e";
-  private static final Path REPO = Path.of("..").toAbsolutePath().normalize();
-  private static final String VERSION = "0.1.0-SNAPSHOT";
 
   final PostgreSQLContainer postgres;
   final KafkaContainer kafka;
   final WireMockServer issuer;
   private final RSAKey signingKey;
-  private final Map<String, Process> processes = new HashMap<>();
-  final Map<String, Integer> ports = new HashMap<>();
-  private final Path logs = Path.of("target", "e2e-logs");
+  private final Map<String, ServiceProcess> services = new LinkedHashMap<>();
 
   Platform() throws Exception {
-    Files.createDirectories(logs);
-    postgres =
-        new PostgreSQLContainer(DockerImageName.parse("postgres:18.7-alpine3.24"))
-            .withDatabaseName("postgres")
-            .withUsername("cf_admin")
-            .withPassword("synthetic-admin")
-            .withEnv("CATALOG_DB_PASSWORD", "synthetic-catalog")
-            .withEnv("INVENTORY_DB_PASSWORD", "synthetic-inventory")
-            .withEnv("ORDERS_DB_PASSWORD", "synthetic-orders")
-            .withEnv("PAYMENTS_DB_PASSWORD", "synthetic-payments")
-            .withEnv("NOTIFICATIONS_DB_PASSWORD", "synthetic-notifications")
-            .withCopyFileToContainer(
-                MountableFile.forHostPath(
-                    REPO.resolve(
-                        "deployment/compose/postgres/init/01-create-service-databases.sh")),
-                "/docker-entrypoint-initdb.d/01-create-service-databases.sh");
+    postgres = postgresWithServiceDatabases();
     kafka = new KafkaContainer(DockerImageName.parse("apache/kafka:4.2.2"));
     postgres.start();
     kafka.start();
     createTopics();
 
-    signingKey = new RSAKeyGenerator(2048).keyID("e2e-" + Instant.now().toEpochMilli()).generate();
+    signingKey = newKey();
     issuer = new WireMockServer(wireMockConfig().dynamicPort().bindAddress("127.0.0.1"));
     issuer.start();
     String issuerUri = issuerUri();
@@ -103,21 +77,25 @@ final class Platform implements AutoCloseable {
                     .withHeader("Content-Type", "application/json")
                     .withBody(new JWKSet(signingKey.toPublicJWK()).toString())));
 
-    for (String service : List.of("product", "inventory", "payment", "order", "notification")) {
-      ports.put(service, freePort());
+    Map<String, Integer> ports = new HashMap<>();
+    for (String s : List.of("product", "inventory", "payment", "order", "notification")) {
+      ports.put(s, ServiceProcess.freePort());
     }
     start(
         "product",
         "product-service",
+        ports,
         Map.of("CATALOG_DB_URL", jdbc("catalog"), "CATALOG_DB_PASSWORD", "synthetic-catalog"));
     start(
         "inventory",
         "inventory-service",
+        ports,
         Map.of(
             "INVENTORY_DB_URL", jdbc("inventory"), "INVENTORY_DB_PASSWORD", "synthetic-inventory"));
     start(
         "payment",
         "payment-service",
+        ports,
         Map.of(
             "PAYMENTS_DB_URL",
             jdbc("payments"),
@@ -135,30 +113,61 @@ final class Platform implements AutoCloseable {
     start(
         "order",
         "order-service",
+        ports,
         Map.of(
             "ORDERS_DB_URL",
             jdbc("orders"),
             "ORDERS_DB_PASSWORD",
             "synthetic-orders",
             "CATALOG_BASE_URL",
-            base("product"),
-            "OIDC_ISSUER_URI",
-            issuerUri));
+            "http://127.0.0.1:" + ports.get("product")));
     start(
         "notification",
         "notification-worker",
+        ports,
         Map.of(
             "NOTIFICATIONS_DB_URL",
             jdbc("notifications"),
             "NOTIFICATIONS_DB_PASSWORD",
             "synthetic-notifications"));
-    for (String service : ports.keySet()) {
-      awaitReady(service);
+    for (ServiceProcess s : services.values()) {
+      s.awaitReady();
     }
   }
 
+  /** PostgreSQL with the real init script: one database and non-superuser role per service. */
+  static PostgreSQLContainer postgresWithServiceDatabases() {
+    return new PostgreSQLContainer(DockerImageName.parse("postgres:18.7-alpine3.24"))
+        .withDatabaseName("postgres")
+        .withUsername("cf_admin")
+        .withPassword("synthetic-admin")
+        .withEnv("CATALOG_DB_PASSWORD", "synthetic-catalog")
+        .withEnv("INVENTORY_DB_PASSWORD", "synthetic-inventory")
+        .withEnv("ORDERS_DB_PASSWORD", "synthetic-orders")
+        .withEnv("PAYMENTS_DB_PASSWORD", "synthetic-payments")
+        .withEnv("NOTIFICATIONS_DB_PASSWORD", "synthetic-notifications")
+        .withCopyFileToContainer(
+            MountableFile.forHostPath(
+                ServiceProcess.REPO.resolve(
+                    "deployment/compose/postgres/init/01-create-service-databases.sh")),
+            "/docker-entrypoint-initdb.d/01-create-service-databases.sh");
+  }
+
+  static String jdbc(PostgreSQLContainer postgres, String database) {
+    return "jdbc:postgresql://"
+        + postgres.getHost()
+        + ":"
+        + postgres.getMappedPort(5432)
+        + "/"
+        + database;
+  }
+
+  static RSAKey newKey() throws JOSEException {
+    return new RSAKeyGenerator(2048).keyID("e2e-" + System.nanoTime()).generate();
+  }
+
   String base(String service) {
-    return "http://127.0.0.1:" + ports.get(service);
+    return services.get(service).base();
   }
 
   String issuerUri() {
@@ -167,34 +176,46 @@ final class Platform implements AutoCloseable {
 
   /** A signed access token as Keycloak would issue it (issuer, audience, realm roles). */
   String token(String subject, String... roles) {
+    return token(signingKey, c -> c.subject(subject).claim("realm_access", roleClaim(roles)));
+  }
+
+  /** Admin token for setup and inspection calls (catalog, inventory and operations admin). */
+  String adminToken() {
+    return token("e2e-operator", "catalog-admin", "inventory-admin", "operations-admin");
+  }
+
+  /** A valid token, then {@code customize} breaks it (wrong audience, expired, foreign key...). */
+  String token(RSAKey key, Consumer<JWTClaimsSet.Builder> customize) {
     try {
-      JWTClaimsSet claims =
+      JWTClaimsSet.Builder claims =
           new JWTClaimsSet.Builder()
               .issuer(issuerUri())
-              .subject(subject)
+              .subject("e2e-user")
               .audience("commerceflow-api")
               .issueTime(new Date())
-              .expirationTime(Date.from(Instant.now().plusSeconds(600)))
-              .claim("realm_access", Map.of("roles", List.of(roles)))
-              .build();
+              .expirationTime(Date.from(Instant.now().plusSeconds(600)));
+      customize.accept(claims);
       SignedJWT jwt =
           new SignedJWT(
-              new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(signingKey.getKeyID()).build(),
-              claims);
-      jwt.sign(new RSASSASigner(signingKey));
+              new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(key.getKeyID()).build(),
+              claims.build());
+      jwt.sign(new RSASSASigner(key));
       return jwt.serialize();
     } catch (JOSEException e) {
       throw new IllegalStateException(e);
     }
   }
 
+  RSAKey signingKey() {
+    return signingKey;
+  }
+
+  static Map<String, Object> roleClaim(String... roles) {
+    return Map.of("roles", List.of(roles));
+  }
+
   private String jdbc(String database) {
-    return "jdbc:postgresql://"
-        + postgres.getHost()
-        + ":"
-        + postgres.getMappedPort(5432)
-        + "/"
-        + database;
+    return jdbc(postgres, database);
   }
 
   private void createTopics() throws Exception {
@@ -216,73 +237,18 @@ final class Platform implements AutoCloseable {
     }
   }
 
-  private void start(String name, String module, Map<String, String> env) throws IOException {
-    Path jar =
-        REPO.resolve("services")
-            .resolve(module)
-            .resolve("target")
-            .resolve(module + "-" + VERSION + ".jar");
-    if (!Files.exists(jar)) {
-      throw new IllegalStateException("Build the services first (./mvnw package): missing " + jar);
-    }
-    Path java = Path.of(System.getProperty("java.home"), "bin", "java");
-    ProcessBuilder pb =
-        new ProcessBuilder(java.toString(), "-Xmx256m", "-XX:+UseSerialGC", "-jar", jar.toString());
-    pb.environment().putAll(env);
-    pb.environment().put("SERVER_PORT", Integer.toString(ports.get(name)));
-    pb.environment().put("KAFKA_BOOTSTRAP_SERVERS", kafka.getBootstrapServers());
-    pb.redirectErrorStream(true);
-    pb.redirectOutput(logs.resolve(name + ".log").toFile());
-    processes.put(name, pb.start());
-  }
-
-  private void awaitReady(String service) throws InterruptedException {
-    HttpClient http = HttpClient.newHttpClient();
-    long deadline = System.nanoTime() + Duration.ofSeconds(120).toNanos();
-    while (System.nanoTime() < deadline) {
-      if (!processes.get(service).isAlive()) {
-        throw new IllegalStateException(
-            service + " exited; see target/e2e-logs/" + service + ".log");
-      }
-      try {
-        HttpResponse<String> r =
-            http.send(
-                HttpRequest.newBuilder(URI.create(base(service) + "/actuator/health/readiness"))
-                    .build(),
-                HttpResponse.BodyHandlers.ofString());
-        if (r.statusCode() == 200) {
-          return;
-        }
-      } catch (IOException notYet) {
-        // not listening yet
-      }
-      Thread.sleep(500);
-    }
-    throw new IllegalStateException(
-        service + " not ready in time; see target/e2e-logs/" + service + ".log");
-  }
-
-  private static int freePort() throws IOException {
-    try (ServerSocket socket = new ServerSocket(0)) {
-      return socket.getLocalPort();
-    }
+  private void start(
+      String name, String module, Map<String, Integer> ports, Map<String, String> env)
+      throws Exception {
+    Map<String, String> all = new HashMap<>(env);
+    all.put("KAFKA_BOOTSTRAP_SERVERS", kafka.getBootstrapServers());
+    all.put("OIDC_ISSUER_URI", issuerUri());
+    services.put(name, ServiceProcess.launch(name, module, ports.get(name), all));
   }
 
   @Override
   public void close() {
-    processes.values().forEach(Process::destroy);
-    for (Process p : processes.values()) {
-      try {
-        if (!p.waitFor(
-            java.util.concurrent.TimeUnit.SECONDS.toMillis(20),
-            java.util.concurrent.TimeUnit.MILLISECONDS)) {
-          p.destroyForcibly();
-        }
-      } catch (InterruptedException e) {
-        Thread.currentThread().interrupt();
-        p.destroyForcibly();
-      }
-    }
+    services.values().forEach(ServiceProcess::close);
     if (issuer != null) {
       issuer.stop();
     }

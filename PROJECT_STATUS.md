@@ -8,7 +8,7 @@ working, with evidence), **BLOCKED** (cannot run; prerequisite named), **PLANNED
 | Repository | https://github.com/M-amir1998/CommerceFlow |
 | Version | 0.1.0-SNAPSHOT (no release tagged) |
 | Branch | `main` |
-| Current milestone | 9 (notifications, Keycloak, gateway): part 1 (notification worker) done; part 2 (Keycloak and OIDC) next |
+| Current milestone | 9 (notifications, Keycloak, gateway): parts 1-2 done (notification worker; Keycloak and OIDC in every service); part 3 (gateway) next |
 | Last verified remote SHA | see the Git verification log below |
 | Tested OS | Windows 11 Pro 10.0.26300, Git Bash and Windows PowerShell 5.1 |
 | Hardware | 12 logical CPUs, 15.6 GiB RAM, about 70 GiB free disk |
@@ -28,7 +28,7 @@ working, with evidence), **BLOCKED** (cannot run; prerequisite named), **PLANNED
 | 6 | Outbox and inbox | VALIDATED (local) | `OutboxRelayIT` (6), `OrderPublishingIT` (1), `InventoryCommandHandlerIT` (7), `InventoryMessagingIT` (4, real broker), `FailureClassificationTest` (2) |
 | 7 | Simulated payment | VALIDATED (local) | payment-service: 12 unit + 15 integration tests (`PaymentProcessorIT` 14 against real PostgreSQL, `PaymentMessagingIT` 1 on a real broker), 0 failures; SpotBugs 0 |
 | 8 | Saga orchestration | VALIDATED (local) | In-service: 16 unit + 15 integration tests. **Cross-service:** `CheckoutEndToEndIT` 7/7 with 4 service processes, real Kafka and PostgreSQL and a test-only token issuer (60 s) |
-| 9 | Notifications, auth, gateway | IN PROGRESS | Part 1 VALIDATED: notification-worker 10 unit + 8 integration tests; end to end, confirmed, failed and review orders each produce one SENT notification. Keycloak and gateway PLANNED (parts 2-3) |
+| 9 | Notifications, auth, gateway | IN PROGRESS | Part 1 VALIDATED: notification-worker 10 unit + 8 integration tests; end to end, confirmed, failed and review orders each produce one SENT notification. Part 2 VALIDATED: per-service security ITs, forged-token end-to-end scenario, `KeycloakRealmIT` on the real Keycloak 26.8.2 image. Gateway PLANNED (part 3) |
 | 10 | Redis and resilience | PLANNED | |
 | 11 | Compose and profiles | PLANNED | |
 | 12 | Observability | PLANNED | |
@@ -57,7 +57,9 @@ working, with evidence), **BLOCKED** (cannot run; prerequisite named), **PLANNED
 | Inventory commit/release/reverse/expiry, tombstones, scheduled expiry worker | VALIDATED | `ReservationLifecycleIT` (13, including 2 races x 3 repetitions), `ReservationTransitionsTest` (32), `InventoryApiIT`; manual run |
 | Order placement: idempotency key per customer, canonical request hash, frozen prices, 202 + Location | VALIDATED | `OrderIdempotencyIT` (9, including 10 concurrent identical requests x 3), `OrderApiIT` (7) |
 | Order state transition table | VALIDATED (unit) | `OrderDomainTest` (28) |
-| Order API security: JWT resource server, roles, object-level authorization (non-owner gets 404) | VALIDATED with Spring Security test JWTs; real Keycloak tokens PLANNED (milestone 9) | `OrderApiIT` |
+| Order API security: JWT resource server, roles, object-level authorization (non-owner gets 404) | VALIDATED | `OrderApiIT` (test JWTs), `CheckoutEndToEndIT` (signed tokens, real decoder) |
+| OIDC resource server in every HTTP service (shared `security-support` baseline, per-service route rules, deny by default) | VALIDATED | `KeycloakRolesConverterTest` (3), `ProductSecurityIT` (5), `InventorySecurityIT` (4), `PaymentSecurityIT` (3), `NotificationSecurityIT` (3), `CheckoutEndToEndIT.everyServiceRejectsForgedExpiredOrMisaddressedTokens` |
+| Keycloak realm import (roles, PKCE public client, client-credential clients, no password grant, secrets as env placeholders) and Compose service | VALIDATED (local) | `KeycloakRealmIT` (3) on `quay.io/keycloak/keycloak:26.8.2`; Compose container healthy in about 80 s at about 590 MiB; claims checked by a local script that never printed tokens |
 | Catalog HTTP client: timeouts, failure mapping, tolerant reader | VALIDATED | `HttpCatalogClientTest` (WireMock, 5) |
 | Product batch lookup `GET /api/v1/products/lookup` | VALIDATED | `ProductApiIT` |
 | Outbox row written atomically with the order | VALIDATED | `OrderIdempotencyIT`; relay PLANNED (milestone 6) |
@@ -73,7 +75,7 @@ working, with evidence), **BLOCKED** (cannot run; prerequisite named), **PLANNED
 | Checkout saga: atomic start, guarded transitions, compensation (release; void; reverse+void), MANUAL_REVIEW for unknown outcomes or failed compensation, persisted deadlines, audited operator retry | VALIDATED (in-service and end to end) | `SagaCoordinatorIT` (13), saga unit tests (16), `SagaAdminApiIT` (2), `CheckoutEndToEndIT` (7) |
 | End-to-end checkout across separate service processes | VALIDATED (local) | `CheckoutEndToEndIT`: happy path, insufficient stock, decline, capture rejected, unknown outcome, duplicate POST and cross-customer denial, 20 buyers for 5 units |
 | Notification worker: inbox plus unique business key (one notification per order and kind), at-least-once delivery to a fake sink with leases, backoff and FAILED after max attempts, synthetic `example.invalid` recipients (DB CHECK), DLQ | VALIDATED | `NotificationServiceIT` (7), `NotificationMessagingIT` (1, real broker), `RecipientsTest` (3), `CheckoutEndToEndIT` |
-| Redis; Keycloak | PLANNED | |
+| Redis | PLANNED | |
 | Integration tests (Testcontainers) | VALIDATED | Docker Desktop started 2026-11-28; 14 ITs pass |
 | Jenkins pipeline | IMPLEMENTED, not executed | No Jenkins controller available. Local equivalents ran (see below). |
 | Compose, Helm, images | PLANNED | |
@@ -98,7 +100,8 @@ working, with evidence), **BLOCKED** (cannot run; prerequisite named), **PLANNED
 | Integration, Testcontainers PostgreSQL and Kafka (payment-service) | 17 | 0 | 0 | `./mvnw -Pintegration -pl services/payment-service verify` |
 | Unit (notification-worker) | 10 | 0 | 0 | `./mvnw -pl services/notification-worker test` |
 | Integration, Testcontainers PostgreSQL and Kafka (notification-worker) | 8 | 0 | 0 | `./mvnw -Pintegration -pl services/notification-worker verify` |
-| End to end, 5 service processes plus PostgreSQL, Kafka and a test issuer (integration-tests) | 7 | 0 | 0 | `./mvnw -Pintegration verify` | `./mvnw -Pintegration -pl services/order-service verify` |
+| End to end, 5 service processes plus PostgreSQL, Kafka and a test issuer (integration-tests) | 8 | 0 | 0 | `./mvnw -Pintegration verify` |
+| Real Keycloak 26.8.2 with the realm import, plus product-service (integration-tests) | 3 | 0 | 0 | `./mvnw -Pintegration verify` | `./mvnw -Pintegration -pl services/order-service verify` |
 
 Coverage (product-service, unit + integration, JaCoCo): 96.0% of lines (453/472) and 79.4% of
 branches (104/131). Reported but not gated until a baseline exists across business modules.
@@ -180,7 +183,8 @@ branches (104/131). Reported but not gated until a baseline exists across busine
 | 8a | `357652b` feat(checkout): orchestrate durable order saga | yes | yes | `357652b` = `origin/main` |
 | 8b | `c904578` feat(checkout): add compensation and reconciliation | yes | yes | `c904578` = `origin/main` |
 | 8c | `c9b3f08` test(checkout): verify checkout end to end across services | yes | yes | `c9b3f08` = `origin/main` |
-| 9a | see `git log` (subject `feat(notifications): add idempotent confirmation worker`) | pending | pending | pending |
+| 9a | `62bf650` feat(notifications): add idempotent confirmation worker | yes | yes | `62bf650` = `origin/main` |
+| 9b | see `git log` (subject `feat(security): enforce OIDC and resource ownership`) | pending | pending | pending |
 
 ## Blockers
 

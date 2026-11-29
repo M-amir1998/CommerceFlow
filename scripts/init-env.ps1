@@ -1,4 +1,5 @@
-# Creates .env from .env.example, generating a random value for every *_PASSWORD placeholder.
+# Creates .env from .env.example, generating a random value for every *_PASSWORD and *_SECRET
+# placeholder.
 # If .env already exists, keys missing from it (added by newer milestones) are appended;
 # existing values are never changed. Generated values are never printed.
 $ErrorActionPreference = 'Stop'
@@ -13,7 +14,7 @@ function New-Secret {
 }
 
 function Format-Line($line) {
-  if ($line -match '^([A-Z_]+_PASSWORD)=change-me') { return "$($Matches[1])=$(New-Secret)" }
+  if ($line -match '^([A-Z_]+_(PASSWORD|SECRET))=change-me') { return "$($Matches[1])=$(New-Secret)" }
   return $line
 }
 
