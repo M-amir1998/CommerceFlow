@@ -6,7 +6,7 @@ working, with evidence), **BLOCKED** (cannot run; prerequisite named), **PLANNED
 | Field | Value |
 |---|---|
 | Repository | https://github.com/M-amir1998/CommerceFlow |
-| Version | 0.1.0 (tag `v0.1.0`, a development release; see Release gate) |
+| Version | 0.2.0-SNAPSHOT (development); latest release `v0.1.0` (see Release gate) |
 | Branch | `main` |
 | Current milestone | All 16 milestones complete |
 | Last verified remote SHA | see the Git verification log below |
@@ -88,12 +88,16 @@ working, with evidence), **BLOCKED** (cannot run; prerequisite named), **PLANNED
 | Security scans and SBOM | VALIDATED (local) | Gitleaks (history): 0 findings. Trivy 0.76.2 on jars and six images: 0 HIGH or CRITICAL after pinning lz4-java 1.11.4 and snappy-java 1.1.10.12. CycloneDX 1.6 SBOM, 236 components |
 | Benchmarks | VALIDATED (local) | Catalog SQL index study, cache vs database latency, and checkout load and recovery studies (`docs/benchmarks/checkout-load.md`, raw summaries in `results/B2026*`). Laptop numbers only |
 
-## Test counts (release-gate run, 2026-11-29)
+## Test counts
+
+Release gate `v0.1.0`: 481 tests in one run. Since then (0.2.0-SNAPSHOT): +1 product-service
+integration test (lookup warm-up), +1 order-service unit test (Retry-After); product and order
+modules rerun: all pass.
 
 | Suite | Pass | Fail | Skip | Command |
 |---|---|---|---|---|
 | Unit + web slice + ArchUnit (product-service) | 69 | 0 | 0 | `./mvnw clean verify` |
-| Integration, Testcontainers PostgreSQL and Redis (product-service) | 25 | 0 | 0 | `./mvnw -Pintegration -pl services/product-service verify` |
+| Integration, Testcontainers PostgreSQL and Redis (product-service) | 26 | 0 | 0 | `./mvnw -Pintegration -pl services/product-service verify` |
 | Unit + ArchUnit (inventory-service) | 45 | 0 | 0 | `./mvnw -pl services/inventory-service verify` |
 | Integration, Testcontainers PostgreSQL and Kafka (inventory-service) | 55 | 0 | 0 | `./mvnw -Pintegration -pl services/inventory-service verify` |
 | Contract tests (contracts/events) | 86 | 0 | 0 | `./mvnw -pl contracts/events verify` |
@@ -101,7 +105,7 @@ working, with evidence), **BLOCKED** (cannot run; prerequisite named), **PLANNED
 | Unit (libs/messaging; failure classification, trace propagation with the real OpenTelemetry bridge) | 5 | 0 | 0 | `./mvnw -pl libs/messaging test` |
 | Unit (libs/security; resource-server baseline) | 3 | 0 | 0 | `./mvnw -pl libs/security test` |
 | Outbox relay, real PostgreSQL and Kafka (libs/messaging; includes the 12,000-message claim regression) | 7 | 0 | 0 | `./mvnw -Pintegration -pl contracts/events,libs/messaging verify` |
-| Unit + WireMock + ArchUnit (order-service) | 60 | 0 | 0 | `./mvnw -pl services/order-service verify` |
+| Unit + WireMock + ArchUnit (order-service) | 61 | 0 | 0 | `./mvnw -pl services/order-service verify` |
 | Integration, Testcontainers PostgreSQL and Kafka (order-service) | 35 | 0 | 0 | `./mvnw -Pintegration -pl services/order-service verify` |
 | Unit + ArchUnit (payment-service) | 12 | 0 | 0 | `./mvnw -pl services/payment-service verify` |
 | Integration, Testcontainers PostgreSQL and Kafka (payment-service) | 20 | 0 | 0 | `./mvnw -Pintegration -pl services/payment-service verify` |

@@ -58,12 +58,15 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
   }
 
   @ExceptionHandler(CatalogPort.CatalogUnavailableException.class)
-  ProblemDetail handleCatalogDown(CatalogPort.CatalogUnavailableException e) {
+  ResponseEntity<ProblemDetail> handleCatalogDown(CatalogPort.CatalogUnavailableException e) {
     log.warn("Catalog unavailable", e);
-    return problem(
-        HttpStatus.SERVICE_UNAVAILABLE,
-        "CATALOG_UNAVAILABLE",
-        "Prices could not be checked right now; retry with the same Idempotency-Key");
+    return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+        .header(HttpHeaders.RETRY_AFTER, Long.toString(e.retryAfterSeconds()))
+        .body(
+            problem(
+                HttpStatus.SERVICE_UNAVAILABLE,
+                "CATALOG_UNAVAILABLE",
+                "Prices could not be checked right now; retry with the same Idempotency-Key"));
   }
 
   @ExceptionHandler(OrderNotFoundException.class)

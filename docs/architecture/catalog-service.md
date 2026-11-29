@@ -99,6 +99,16 @@ invalidate or silently alter an order the customer has already submitted.
 | `CATALOG_DB_PASSWORD` | none: startup fails with a clear message | Generated into `.env` by `scripts/init-env.*` |
 | `CATALOG_CURRENCY` | `EUR` | Validated `[A-Z]{3}` |
 | `SERVER_ADDRESS` / `SERVER_PORT` | `127.0.0.1` / `8081` | Loopback by default |
+| `CATALOG_WARM_UP_BUDGET` | `20s` | Startup lookups before readiness (below); `0s` disables |
+
+### Warm-up before readiness
+
+A fresh process answered its first lookup in 1.1 s, and 20 concurrent first lookups in 3.4 to
+4.0 s (Compose stack, one CPU), beyond the order service's 2 s read timeout. The first checkout
+burst after a start then timed out and opened the order service's circuit breaker. Before the
+service reports ready, `LookupWarmUp` now sends lookups for an unknown SKU to its own port (three
+sequential, then rounds of eight concurrent), through the real filter chain and database. It is
+bounded by the budget and never fails the start. Warm lookups take about 13 ms.
 
 ## Known limitations (milestone 2)
 

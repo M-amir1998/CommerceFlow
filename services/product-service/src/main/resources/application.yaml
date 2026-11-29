@@ -93,6 +93,8 @@ commerceflow:
       # Upper bound on staleness, including after a failed eviction.
       ttl: ${CATALOG_CACHE_TTL:30s}
       breaker-open-for: 10s
+    # Startup lookups against this service's own port before it reports ready (LookupWarmUp); 0s disables.
+    warm-up-budget: ${CATALOG_WARM_UP_BUDGET:20s}
 
 springdoc:
   api-docs:

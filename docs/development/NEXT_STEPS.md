@@ -29,11 +29,6 @@ highest-value next steps, in order:
 - Run the `Jenkinsfile` on a real Jenkins agent. Until then, report only local equivalents.
 - Verify NetworkPolicy enforcement on a CNI with working nftables (a Linux host, Calico or Cilium).
 - Docker Desktop's VM uses cgroup v1: Kubernetes 1.35+ kind nodes do not start there.
-- A cold burst of concurrent checkouts can be refused with 503 at first: the catalog lookup
-  times out while product-service warms up, the circuit breaker opens, and the bulkhead
-  (16) sheds the rest. Clients must retry with the same Idempotency-Key (the showcase does;
-  its first cold run accepted 0 of 20, a later one 3 of 20 while the breaker was half-open).
-  Consider a catalog warm-up before readiness, or Retry-After on these 503s.
 - Add a request-body size limit per service (Tomcat does not cap JSON bodies). The gateway
   enforces 64 KB for public traffic, but the service ports are reachable directly.
 - Consider keyset pagination for large catalogs. Offset paging is bounded by `max-page-number`.

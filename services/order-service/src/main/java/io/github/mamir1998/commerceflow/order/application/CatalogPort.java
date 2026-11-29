@@ -24,12 +24,29 @@ public interface CatalogPort {
    */
   record PriceQuote(Sku sku, Money price, long version, boolean active) {}
 
-  /** The catalog did not answer, or answered with an unexpected error. Retryable by the client. */
+  /**
+   * The catalog did not answer, or answered with an unexpected error. Retryable by the client,
+   * which is told when to retry ({@code Retry-After}).
+   */
   class CatalogUnavailableException extends RuntimeException {
     private static final long serialVersionUID = 1L;
+    private final long retryAfterSeconds;
 
     public CatalogUnavailableException(String message, Throwable cause) {
+      this(message, cause, 1);
+    }
+
+    /**
+     * @param retryAfterSeconds when a retry has a chance, at least 1: for example the circuit
+     *     breaker's open period
+     */
+    public CatalogUnavailableException(String message, Throwable cause, long retryAfterSeconds) {
       super(message, cause);
+      this.retryAfterSeconds = Math.max(1, retryAfterSeconds);
+    }
+
+    public long retryAfterSeconds() {
+      return retryAfterSeconds;
     }
   }
 }

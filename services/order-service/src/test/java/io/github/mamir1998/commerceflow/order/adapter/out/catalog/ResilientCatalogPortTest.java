@@ -124,10 +124,34 @@ class ResilientCatalogPortTest {
     for (int i = 0; i < 20; i++) {
       assertThatThrownBy(() -> port.quote(SKUS))
           .isInstanceOf(CatalogUnavailableException.class)
-          .hasMessageContaining("circuit breaker is open");
+          .hasMessageContaining("circuit breaker is open")
+          .extracting(e -> ((CatalogUnavailableException) e).retryAfterSeconds())
+          .as("Retry-After: the 300 ms open period, rounded up to whole seconds")
+          .isEqualTo(1L);
     }
     assertThat(catalogCalls()).as("open: no request reaches the catalog").isEqualTo(5);
     assertThat(transitions).containsExactly("CLOSED_TO_OPEN");
+  }
+
+  @Test
+  void anOpenBreakerTellsTheClientToRetryAfterItsOpenPeriod() {
+    CircuitBreaker slow =
+        CircuitBreaker.of(
+            "catalog",
+            CircuitBreakerConfig.custom().waitDurationInOpenState(Duration.ofSeconds(15)).build());
+    slow.transitionToOpenState();
+    CatalogPort port =
+        new ResilientCatalogPort(
+            new HttpCatalogClient(
+                URI.create(catalog.baseUrl()), Duration.ofMillis(500), Duration.ofSeconds(2)),
+            slow,
+            Bulkhead.ofDefaults("catalog"));
+
+    assertThatThrownBy(() -> port.quote(SKUS))
+        .isInstanceOf(CatalogUnavailableException.class)
+        .extracting(e -> ((CatalogUnavailableException) e).retryAfterSeconds())
+        .isEqualTo(15L);
+    assertThat(catalogCalls()).isZero();
   }
 
   @Test
@@ -178,7 +202,9 @@ class ResilientCatalogPortTest {
       long start = System.nanoTime();
       assertThatThrownBy(() -> port.quote(SKUS))
           .isInstanceOf(CatalogUnavailableException.class)
-          .hasMessageContaining("Too many concurrent");
+          .hasMessageContaining("Too many concurrent")
+          .extracting(e -> ((CatalogUnavailableException) e).retryAfterSeconds())
+          .isEqualTo(1L);
       assertThat(Duration.ofNanos(System.nanoTime() - start))
           .as("rejected without waiting for the slow catalog")
           .isLessThan(Duration.ofMillis(200));

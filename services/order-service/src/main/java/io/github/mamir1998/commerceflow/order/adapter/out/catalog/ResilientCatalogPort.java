@@ -21,8 +21,8 @@ import java.util.Map;
  *
  * <p>Both rejections surface as {@link CatalogUnavailableException}, the same 503 {@code
  * CATALOG_UNAVAILABLE} the client sees for a timeout. No order is created, and the client may retry
- * with the same Idempotency-Key. Deliberately <em>no retry</em> here (see {@link
- * HttpCatalogClient}).
+ * with the same Idempotency-Key. {@code Retry-After} says when: the breaker's open period, or 1 s.
+ * Deliberately <em>no retry</em> here (see {@link HttpCatalogClient}).
  */
 public class ResilientCatalogPort implements CatalogPort {
 
@@ -44,9 +44,13 @@ public class ResilientCatalogPort implements CatalogPort {
               bulkhead, CircuitBreaker.decorateSupplier(breaker, () -> delegate.quote(skus)))
           .get();
     } catch (CallNotPermittedException open) {
-      throw new CatalogUnavailableException("Catalog circuit breaker is open", open);
+      // The breaker does not expose the time left; its open period is the upper bound.
+      long openForMillis =
+          breaker.getCircuitBreakerConfig().getWaitIntervalFunctionInOpenState().apply(1);
+      throw new CatalogUnavailableException(
+          "Catalog circuit breaker is open", open, Math.ceilDiv(openForMillis, 1000));
     } catch (BulkheadFullException full) {
-      throw new CatalogUnavailableException("Too many concurrent catalog lookups", full);
+      throw new CatalogUnavailableException("Too many concurrent catalog lookups", full, 1);
     }
   }
 }

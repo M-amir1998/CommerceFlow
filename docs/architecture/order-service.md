@@ -35,7 +35,8 @@ sequenceDiagram
 - **Unknown or inactive products** give 422 `PRODUCTS_UNAVAILABLE` with the SKU list, and no
   order is created.
 - **Catalog down or slow** gives 503 `CATALOG_UNAVAILABLE` within the timeout budget (at most
-  1 s connect plus 2 s read). No order is created and the key is not consumed. The catalog call is
+  1 s connect plus 2 s read), with `Retry-After` in seconds (the breaker's open period while it is
+  open, otherwise 1). No order is created and the key is not consumed. The catalog call is
   not retried internally, because the client's request is itself safely retryable. A circuit
   breaker fails lookups fast once the catalog keeps failing, and a bulkhead caps concurrent
   lookups at 16, so a slow catalog cannot occupy every request thread. Both answer with the same

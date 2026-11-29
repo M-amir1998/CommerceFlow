@@ -166,7 +166,10 @@ class OrderApiIT extends PostgresIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(BODY))
         .andExpect(status().isServiceUnavailable())
-        .andExpect(jsonPath("$.code").value("CATALOG_UNAVAILABLE"));
+        .andExpect(jsonPath("$.code").value("CATALOG_UNAVAILABLE"))
+        .andExpect(
+            org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+                .string("Retry-After", "1"));
   }
 
   @Test

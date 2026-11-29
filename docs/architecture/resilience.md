@@ -8,7 +8,7 @@ success, such as an order that was never stored or a price that was never checke
 
 | Dependency down or slow | Behavior | Client sees | Evidence |
 |---|---|---|---|
-| Catalog, during order placement | Bulkhead (16 concurrent lookups) and circuit breaker, no retry. No order is stored | 503 `CATALOG_UNAVAILABLE`; retry with the same Idempotency-Key | `ResilientCatalogPortTest` (3), `HttpCatalogClientTest` |
+| Catalog, during order placement | Bulkhead (16 concurrent lookups) and circuit breaker, no retry. No order is stored | 503 `CATALOG_UNAVAILABLE` with `Retry-After` (the breaker's open period when it is open, else 1 s); retry with the same Idempotency-Key | `ResilientCatalogPortTest` (4), `HttpCatalogClientTest`, `OrderApiIT` |
 | Redis, for the product cache | Fail open to PostgreSQL. The circuit breaker skips Redis after repeated failures | Correct data, slightly slower | `ProductCacheIT` |
 | Redis, for gateway order writes | Fail closed | 503 problem+json, `Retry-After: 1` | `RateLimitIT.whenRedisIsDownOrderWritesFailClosedAndReadsFailOpen` |
 | Redis, for gateway reads | Fail open, counted as `degraded_allowed` | Normal answer, unlimited for the outage | same |
@@ -28,7 +28,7 @@ success, such as an order that was never stored or a price that was never checke
 | | Request body for forms / swallowed upload | 64 KB | Rejected |
 | | Database pool (Hikari) | 5 connections, 3 s wait | The request fails after 3 s instead of queueing forever |
 | | SQL guards | `statement_timeout` 5 s, `lock_timeout` 2 s, `idle_in_transaction_session_timeout` 10 s | Statement aborted, transaction rolled back |
-| order-service | Catalog lookup | connect 1 s, read 2 s, bulkhead 16, breaker (20-call window, 50% failures, at least 10 calls, open 15 s) | 503 `CATALOG_UNAVAILABLE` |
+| order-service | Catalog lookup | connect 1 s, read 2 s, bulkhead 16, breaker (20-call window, 50% failures, at least 10 calls, open 15 s) | 503 `CATALOG_UNAVAILABLE`, `Retry-After` |
 | product-service | Redis | 250 ms command and connect timeout, breaker (20-call window, 50%, at least 5, open 10 s) | Read from PostgreSQL |
 | Kafka consumers (all) | Concurrency / poll size | 1 consumer thread, `max.poll.records` 50 | Back-pressure: Kafka keeps the backlog |
 | Outbox relays | Batch / lease / send deadline | 100 rows / 60 s / 20 s | The next poll retries with backoff |

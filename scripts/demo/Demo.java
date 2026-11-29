@@ -206,8 +206,8 @@ public class Demo {
       for (int i = 0; i < 20; i++) {
         pool.submit(
             () -> {
-              // A 503 (bulkhead full or breaker open) creates no order: retry with the SAME key,
-              // with backoff, as the API contract tells clients to.
+              // A 503 (bulkhead full or breaker open) creates no order: retry with the SAME key
+              // after Retry-After, as the API contract tells clients to.
               String buyerKey = "show-" + UUID.randomUUID();
               for (int attempt = 1; attempt <= 20; attempt++) {
                 HttpResponse<String> r =
@@ -226,8 +226,15 @@ public class Demo {
                   return null;
                 }
                 shed.incrementAndGet();
-                Thread.sleep(Math.min(2000, 200L * attempt)
-                    + java.util.concurrent.ThreadLocalRandom.current().nextLong(200));
+                // Retry-After (seconds) when the service sends it, plus jitter so the retries
+                // do not arrive together again.
+                long waitMillis =
+                    r.headers()
+                        .firstValue("Retry-After")
+                        .map(v -> Long.parseLong(v.trim()) * 1000)
+                        .orElse(Math.min(2000, 200L * attempt));
+                Thread.sleep(
+                    waitMillis + java.util.concurrent.ThreadLocalRandom.current().nextLong(300));
               }
               return null;
             });

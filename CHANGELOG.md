@@ -6,6 +6,25 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `Retry-After` on the order service's 503 `CATALOG_UNAVAILABLE`: the circuit breaker's open
+  period while it is open, otherwise 1 s. The showcase client honours it.
+
+### Changed
+
+- Version 0.2.0-SNAPSHOT (development after `v0.1.0`).
+
+### Fixed
+
+- The first checkout burst after a start was refused with 503. A fresh product-service answered
+  20 concurrent first price lookups in 3.4 to 4.0 s, beyond the order service's 2 s read
+  timeout, so the lookups timed out and opened the circuit breaker (a cold showcase run accepted
+  0 of 20 orders). product-service now warms its lookup path against its own port before it
+  reports ready (`LookupWarmUp`, bounded, best effort). Measured after a fresh start: 20
+  concurrent first lookups in 17 to 168 ms; a cold showcase run accepted 20 of 20, with only the
+  four lookups beyond the bulkhead's 16 shed and retried.
+
 ## [0.1.0] - 2026-11-29
 
 First development release, built and tested locally (not production-ready; payments are
