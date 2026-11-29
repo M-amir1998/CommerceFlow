@@ -1,0 +1,170 @@
+{{- /*
+One Deployment, Service and ServiceAccount per enabled service.
+
+Probes: the startup probe covers the slow first start; liveness checks only the process
+(Spring's liveness group does not include the database, Kafka or Redis, so a dependency outage
+never restarts every pod); readiness reflects whether the pod can serve right now.
+Shutdown: preStop waits 5 s so endpoints are removed before Spring's graceful shutdown starts;
+Kafka consumers leave the group on shutdown, so partitions move without waiting for a timeout.
+Migrations: Flyway runs on startup. Several replicas starting at once are safe: Flyway takes a
+PostgreSQL advisory lock, so one migrates and the others wait, then validate.
+*/ -}}
+{{- $root := . -}}
+{{- range $name, $svc := .Values.services }}
+{{- if $svc.enabled }}
+{{- $ctx := dict "name" $name "root" $root }}
+{{- $d := $root.Values.defaults }}
+{{- $g := $root.Values.global }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "commerceflow.labels" $ctx | nindent 4 }}
+# No service needs the Kubernetes API: no token is mounted and no Role is bound (least privilege).
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "commerceflow.labels" $ctx | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "commerceflow.selector" $ctx | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ $svc.port }}
+      targetPort: http
+    {{- if $svc.managementPort }}
+    - name: management
+      port: {{ $svc.managementPort }}
+      targetPort: management
+    {{- end }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "commerceflow.labels" $ctx | nindent 4 }}
+spec:
+  replicas: {{ $svc.replicas | default $d.replicas }}
+  revisionHistoryLimit: 3
+  strategy:
+    type: RollingUpdate
+    # One new pod at a time, never below the desired count: adjacent versions run side by side
+    # briefly, which the additive schema and versioned event contracts allow.
+    rollingUpdate: { maxSurge: 1, maxUnavailable: 0 }
+  selector:
+    matchLabels:
+      {{- include "commerceflow.selector" $ctx | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "commerceflow.labels" $ctx | nindent 8 }}
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: {{ ($svc.managementPort | default $svc.port) | quote }}
+        prometheus.io/path: /actuator/prometheus
+    spec:
+      serviceAccountName: {{ $name }}
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: {{ $d.terminationGracePeriodSeconds }}
+      securityContext:
+        {{- toYaml $d.podSecurityContext | nindent 8 }}
+      containers:
+        - name: {{ $name }}
+          image: {{ include "commerceflow.image" $ctx }}
+          imagePullPolicy: {{ $g.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: {{ $svc.port }}
+            {{- if $svc.managementPort }}
+            - name: management
+              containerPort: {{ $svc.managementPort }}
+            {{- end }}
+          env:
+            - name: SERVER_ADDRESS
+              value: "0.0.0.0"
+            - name: SERVER_PORT
+              value: {{ $svc.port | quote }}
+            {{- if $svc.managementPort }}
+            - name: MANAGEMENT_PORT
+              value: {{ $svc.managementPort | quote }}
+            - name: MANAGEMENT_ADDRESS
+              value: "0.0.0.0"
+            {{- end }}
+            - name: LOGGING_STRUCTURED_FORMAT_CONSOLE
+              value: {{ $g.logFormat | quote }}
+            - name: OIDC_ISSUER_URI
+              value: {{ $g.oidc.issuerUri | quote }}
+            - name: OIDC_AUDIENCE
+              value: {{ $g.oidc.audience | quote }}
+            - name: SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI
+              value: {{ $g.oidc.jwkSetUri | quote }}
+            {{- if $g.otlpTracesEndpoint }}
+            - name: MANAGEMENT_OPENTELEMETRY_TRACING_EXPORT_OTLP_ENDPOINT
+              value: {{ $g.otlpTracesEndpoint | quote }}
+            {{- end }}
+            {{- if $svc.usesKafka }}
+            - name: KAFKA_BOOTSTRAP_SERVERS
+              value: {{ $g.kafka.bootstrapServers | quote }}
+            {{- end }}
+            {{- if $svc.usesRedis }}
+            - name: REDIS_HOST
+              value: {{ $g.redis.host | quote }}
+            - name: REDIS_PORT
+              value: {{ $g.redis.port | quote }}
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: {{ $g.existingSecret }}, key: REDIS_PASSWORD }
+            {{- end }}
+            {{- if $svc.dbPasswordKey }}
+            - name: {{ $svc.dbPasswordKey }}
+              valueFrom:
+                secretKeyRef: { name: {{ $g.existingSecret }}, key: {{ $svc.dbPasswordKey }} }
+            {{- end }}
+            {{- range $k, $v := $svc.env }}
+            - name: {{ $k }}
+              value: {{ tpl $v $root | quote }}
+            {{- end }}
+          startupProbe:
+            httpGet:
+              path: {{ if $svc.managementPort }}/livez{{ else }}/actuator/health/liveness{{ end }}
+              port: http
+            periodSeconds: {{ $d.startupProbe.periodSeconds }}
+            failureThreshold: {{ $d.startupProbe.failureThreshold }}
+          livenessProbe:
+            httpGet:
+              path: {{ if $svc.managementPort }}/livez{{ else }}/actuator/health/liveness{{ end }}
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: {{ if $svc.managementPort }}/readyz{{ else }}/actuator/health/readiness{{ end }}
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sh", "-c", "sleep 5"]
+          resources:
+            {{- toYaml ($svc.resources | default $d.resources) | nindent 12 }}
+          securityContext:
+            {{- toYaml $d.containerSecurityContext | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: { sizeLimit: 64Mi }
+{{- end }}
+{{- end }}

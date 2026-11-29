@@ -1,0 +1,128 @@
+# CommerceFlow Helm values. Defaults target a small local cluster (kind) with the dev-only
+# dependencies from deployment/k8s-local. Nothing here is production-grade by itself: PostgreSQL,
+# Kafka, Redis and Keycloak must be provided and operated separately.
+
+global:
+  image:
+    registry: ""            # e.g. ghcr.io/<owner>; empty uses local images loaded into the cluster
+    tag: local
+    pullPolicy: IfNotPresent
+  # External dependencies (cluster-internal DNS names).
+  postgres:
+    host: postgres
+    port: 5432
+  kafka:
+    bootstrapServers: kafka:29092
+  redis:
+    host: redis
+    port: 6379
+  oidc:
+    # The issuer in the tokens (what clients see) and where services fetch the keys (in-cluster).
+    issuerUri: http://127.0.0.1:8180/realms/commerceflow
+    jwkSetUri: http://keycloak:8080/realms/commerceflow/protocol/openid-connect/certs
+    audience: commerceflow-api
+  # Name of an existing Secret with the keys listed in secretKeys below. The chart never creates
+  # secrets with real values; deployment/k8s-local/create-secrets.sh generates a dev one.
+  existingSecret: commerceflow-secrets
+  # Trace export (OTLP over HTTP); empty disables export (spans still propagate).
+  otlpTracesEndpoint: ""
+  # Namespace label of the Prometheus that may scrape the services (NetworkPolicy).
+  monitoringNamespaceLabel:
+    kubernetes.io/metadata.name: monitoring
+  logFormat: ecs
+
+# Defaults applied to every service unless overridden below.
+defaults:
+  replicas: 1
+  resources:
+    requests: { cpu: 100m, memory: 384Mi }
+    limits: { cpu: "1", memory: 512Mi }
+  terminationGracePeriodSeconds: 40
+  # Slow first start (JIT, Flyway): the startup probe allows up to 150 s before liveness applies.
+  startupProbe: { periodSeconds: 5, failureThreshold: 30 }
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    runAsGroup: 10001
+    fsGroup: 10001
+    seccompProfile: { type: RuntimeDefault }
+  containerSecurityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities: { drop: [ALL] }
+
+services:
+  product-service:
+    enabled: true
+    port: 8081
+    database: catalog
+    dbUser: catalog_app
+    dbPasswordKey: CATALOG_DB_PASSWORD
+    usesRedis: true
+    hpa: { enabled: false, minReplicas: 1, maxReplicas: 3, cpuUtilization: 70 }
+    env:
+      CATALOG_DB_URL: jdbc:postgresql://{{ .Values.global.postgres.host }}:{{ .Values.global.postgres.port }}/catalog
+  inventory-service:
+    enabled: true
+    port: 8083
+    database: inventory
+    dbUser: inventory_app
+    dbPasswordKey: INVENTORY_DB_PASSWORD
+    usesKafka: true
+    env:
+      INVENTORY_DB_URL: jdbc:postgresql://{{ .Values.global.postgres.host }}:{{ .Values.global.postgres.port }}/inventory
+  payment-service:
+    enabled: true
+    port: 8084
+    database: payments
+    dbUser: payments_app
+    dbPasswordKey: PAYMENTS_DB_PASSWORD
+    usesKafka: true
+    env:
+      PAYMENTS_DB_URL: jdbc:postgresql://{{ .Values.global.postgres.host }}:{{ .Values.global.postgres.port }}/payments
+  order-service:
+    enabled: true
+    port: 8082
+    database: orders
+    dbUser: orders_app
+    dbPasswordKey: ORDERS_DB_PASSWORD
+    usesKafka: true
+    # The catalog lookup is the only synchronous service-to-service call.
+    callsServices: [product-service]
+    env:
+      ORDERS_DB_URL: jdbc:postgresql://{{ .Values.global.postgres.host }}:{{ .Values.global.postgres.port }}/orders
+      CATALOG_BASE_URL: http://product-service:8081
+  notification-worker:
+    enabled: true
+    port: 8085
+    database: notifications
+    dbUser: notifications_app
+    dbPasswordKey: NOTIFICATIONS_DB_PASSWORD
+    usesKafka: true
+    env:
+      NOTIFICATIONS_DB_URL: jdbc:postgresql://{{ .Values.global.postgres.host }}:{{ .Values.global.postgres.port }}/notifications
+  api-gateway:
+    enabled: true
+    port: 8080
+    # Actuator (metrics) only on this port; probes use /livez and /readyz on the main port.
+    managementPort: 9080
+    usesRedis: true
+    public: true
+    callsServices: [product-service, order-service]
+    hpa: { enabled: false, minReplicas: 1, maxReplicas: 3, cpuUtilization: 70 }
+    env:
+      CATALOG_BASE_URL: http://product-service:8081
+      ORDERS_BASE_URL: http://order-service:8082
+
+# The public entrypoint. Disabled by default: kind uses kubectl port-forward. TLS terminates at the
+# ingress controller when enabled.
+ingress:
+  enabled: false
+  className: ""
+  host: commerceflow.local
+  tlsSecretName: ""
+
+networkPolicies:
+  # Default deny for ingress in the namespace, then only the declared paths. Needs a CNI that
+  # enforces NetworkPolicy (kind's default kindnet does since kind 0.24).
+  enabled: true

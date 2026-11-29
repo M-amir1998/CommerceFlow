@@ -1,0 +1,17 @@
+# Validation only: turns on every optional feature so it is rendered and schema-checked.
+global:
+  otlpTracesEndpoint: http://otel-collector.monitoring:4318/v1/traces
+services:
+  api-gateway:
+    replicas: 2
+    hpa: { enabled: true, minReplicas: 2, maxReplicas: 4, cpuUtilization: 70 }
+  product-service:
+    replicas: 2
+    hpa: { enabled: true, minReplicas: 2, maxReplicas: 3, cpuUtilization: 70 }
+  notification-worker:
+    enabled: false
+ingress:
+  enabled: true
+  className: nginx
+  host: commerceflow.local
+  tlsSecretName: commerceflow-tls

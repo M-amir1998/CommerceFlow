@@ -1,0 +1,130 @@
+{{- /*
+NetworkPolicies (ingress only; egress stays open so services reach the external dependencies):
+  - default deny for every CommerceFlow pod;
+  - the gateway accepts traffic from anywhere (it is the public entrypoint);
+  - a service accepts its HTTP port only from the services that call it (callsServices);
+  - the monitoring namespace may scrape the metrics port.
+Plus an optional HPA for stateless HTTP services and a PDB only when replicas > 1.
+*/ -}}
+{{- $root := . -}}
+{{- if .Values.networkPolicies.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: commerceflow-default-deny-ingress
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/part-of: commerceflow
+  policyTypes: [Ingress]
+{{- range $name, $svc := .Values.services }}
+{{- if $svc.enabled }}
+{{- $ctx := dict "name" $name "root" $root }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}-ingress
+  labels:
+    {{- include "commerceflow.labels" $ctx | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "commerceflow.selector" $ctx | nindent 6 }}
+  policyTypes: [Ingress]
+  ingress:
+    {{- if $svc.public }}
+    - ports:
+        - port: {{ $svc.port }}
+    {{- else }}
+    {{- $callers := list }}
+    {{- range $caller, $c := $root.Values.services }}
+    {{- if and $c.enabled (has $name ($c.callsServices | default list)) }}
+    {{- $callers = append $callers $caller }}
+    {{- end }}
+    {{- end }}
+    {{- if $callers }}
+    - from:
+        {{- range $callers }}
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: {{ . }}
+        {{- end }}
+      ports:
+        - port: {{ $svc.port }}
+    {{- end }}
+    {{- end }}
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              {{- toYaml $root.Values.global.monitoringNamespaceLabel | nindent 14 }}
+      ports:
+        - port: {{ $svc.managementPort | default $svc.port }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- range $name, $svc := .Values.services }}
+{{- if and $svc.enabled $svc.hpa $svc.hpa.enabled }}
+{{- $ctx := dict "name" $name "root" $root }}
+---
+# Stateless HTTP only; needs metrics-server. Kafka consumers are not autoscaled: their parallelism
+# is bounded by partitions, and the database pool is the real limit.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "commerceflow.labels" $ctx | nindent 4 }}
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: {{ $name }} }
+  minReplicas: {{ $svc.hpa.minReplicas }}
+  maxReplicas: {{ $svc.hpa.maxReplicas }}
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: { type: Utilization, averageUtilization: {{ $svc.hpa.cpuUtilization }} }
+{{- end }}
+{{- if and $svc.enabled (gt (int ($svc.replicas | default $root.Values.defaults.replicas)) 1) }}
+{{- $ctx := dict "name" $name "root" $root }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "commerceflow.labels" $ctx | nindent 4 }}
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      {{- include "commerceflow.selector" $ctx | nindent 6 }}
+{{- end }}
+{{- end }}
+{{- if .Values.ingress.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: commerceflow
+spec:
+  {{- with .Values.ingress.className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  {{- if .Values.ingress.tlsSecretName }}
+  tls:
+    - hosts: [{{ .Values.ingress.host | quote }}]
+      secretName: {{ .Values.ingress.tlsSecretName }}
+  {{- end }}
+  rules:
+    - host: {{ .Values.ingress.host | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: api-gateway
+                port: { name: http }
+{{- end }}

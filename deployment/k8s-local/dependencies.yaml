@@ -1,0 +1,190 @@
+# DEVELOPMENT-ONLY dependencies for the local kind cluster: one PostgreSQL, one Kafka broker
+# (KRaft, replication factor 1), one Redis and Keycloak in dev mode. No persistence (emptyDir):
+# deleting a pod loses its data. Not highly available, not production-grade.
+# Secrets come from the commerceflow-secrets Secret (create-secrets.sh); images are pinned as in
+# compose.yaml. The ConfigMaps postgres-init, kafka-scripts and keycloak-realm are created by up.sh
+# from the same files Compose uses.
+apiVersion: v1
+kind: Service
+metadata: { name: postgres, labels: { app.kubernetes.io/name: postgres } }
+spec:
+  selector: { app.kubernetes.io/name: postgres }
+  ports: [{ name: pg, port: 5432 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: postgres, labels: { app.kubernetes.io/name: postgres, app.kubernetes.io/part-of: commerceflow-deps } }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector: { matchLabels: { app.kubernetes.io/name: postgres } }
+  template:
+    metadata: { labels: { app.kubernetes.io/name: postgres, app.kubernetes.io/part-of: commerceflow-deps } }
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:18.7-alpine3.24@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+          args: ["-c", "shared_buffers=64MB", "-c", "max_connections=60"]
+          env:
+            - { name: POSTGRES_USER, value: cf_admin }
+            - { name: POSTGRES_DB, value: postgres }
+            - { name: PGDATA, value: /var/lib/postgresql/data/pgdata }
+            - { name: POSTGRES_PASSWORD, valueFrom: { secretKeyRef: { name: commerceflow-secrets, key: POSTGRES_ADMIN_PASSWORD } } }
+            - { name: CATALOG_DB_PASSWORD, valueFrom: { secretKeyRef: { name: commerceflow-secrets, key: CATALOG_DB_PASSWORD } } }
+            - { name: INVENTORY_DB_PASSWORD, valueFrom: { secretKeyRef: { name: commerceflow-secrets, key: INVENTORY_DB_PASSWORD } } }
+            - { name: ORDERS_DB_PASSWORD, valueFrom: { secretKeyRef: { name: commerceflow-secrets, key: ORDERS_DB_PASSWORD } } }
+            - { name: PAYMENTS_DB_PASSWORD, valueFrom: { secretKeyRef: { name: commerceflow-secrets, key: PAYMENTS_DB_PASSWORD } } }
+            - { name: NOTIFICATIONS_DB_PASSWORD, valueFrom: { secretKeyRef: { name: commerceflow-secrets, key: NOTIFICATIONS_DB_PASSWORD } } }
+          ports: [{ containerPort: 5432 }]
+          readinessProbe:
+            exec: { command: ["sh", "-c", "pg_isready -U cf_admin -d postgres"] }
+            periodSeconds: 5
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { cpu: "1", memory: 384Mi }
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/postgresql/data }
+            - { name: init, mountPath: /docker-entrypoint-initdb.d, readOnly: true }
+      volumes:
+        - { name: data, emptyDir: {} }
+        - { name: init, configMap: { name: postgres-init } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: kafka, labels: { app.kubernetes.io/name: kafka } }
+spec:
+  selector: { app.kubernetes.io/name: kafka }
+  ports: [{ name: internal, port: 29092 }, { name: controller, port: 9093 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: kafka, labels: { app.kubernetes.io/name: kafka, app.kubernetes.io/part-of: commerceflow-deps } }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector: { matchLabels: { app.kubernetes.io/name: kafka } }
+  template:
+    metadata: { labels: { app.kubernetes.io/name: kafka, app.kubernetes.io/part-of: commerceflow-deps } }
+    spec:
+      enableServiceLinks: false
+      containers:
+        - name: kafka
+          image: apache/kafka:4.2.2@sha256:1213eb3943d551e5ed1fca7a4e109001cee35770b66a02a0c37a8964efe09b69
+          env:
+            - { name: KAFKA_NODE_ID, value: "1" }
+            - { name: KAFKA_PROCESS_ROLES, value: "broker,controller" }
+            - { name: KAFKA_CONTROLLER_QUORUM_VOTERS, value: "1@localhost:9093" }
+            - { name: KAFKA_LISTENERS, value: "INTERNAL://:29092,CONTROLLER://:9093" }
+            - { name: KAFKA_ADVERTISED_LISTENERS, value: "INTERNAL://kafka:29092" }
+            - { name: KAFKA_LISTENER_SECURITY_PROTOCOL_MAP, value: "INTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT" }
+            - { name: KAFKA_INTER_BROKER_LISTENER_NAME, value: INTERNAL }
+            - { name: KAFKA_CONTROLLER_LISTENER_NAMES, value: CONTROLLER }
+            - { name: KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR, value: "1" }
+            - { name: KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR, value: "1" }
+            - { name: KAFKA_TRANSACTION_STATE_LOG_MIN_ISR, value: "1" }
+            - { name: KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS, value: "0" }
+            - { name: KAFKA_AUTO_CREATE_TOPICS_ENABLE, value: "false" }
+            - { name: KAFKA_LOG_DIRS, value: /var/lib/kafka/data }
+            - { name: KAFKA_HEAP_OPTS, value: "-Xms192m -Xmx384m" }
+          ports: [{ containerPort: 29092 }, { containerPort: 9093 }]
+          readinessProbe:
+            tcpSocket: { port: 29092 }
+            periodSeconds: 5
+          resources:
+            requests: { cpu: 100m, memory: 384Mi }
+            limits: { cpu: "1", memory: 768Mi }
+          volumeMounts: [{ name: data, mountPath: /var/lib/kafka/data }]
+      volumes: [{ name: data, emptyDir: {} }]
+---
+apiVersion: batch/v1
+kind: Job
+metadata: { name: kafka-init }
+spec:
+  backoffLimit: 6
+  ttlSecondsAfterFinished: 600
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: create-topics
+          image: apache/kafka:4.2.2@sha256:1213eb3943d551e5ed1fca7a4e109001cee35770b66a02a0c37a8964efe09b69
+          command: ["/bin/sh", "/scripts/create-topics.sh"]
+          env: [{ name: BOOTSTRAP, value: "kafka:29092" }]
+          resources:
+            limits: { cpu: "500m", memory: 384Mi }
+          volumeMounts: [{ name: scripts, mountPath: /scripts, readOnly: true }]
+      volumes: [{ name: scripts, configMap: { name: kafka-scripts } }]
+---
+apiVersion: v1
+kind: Service
+metadata: { name: redis, labels: { app.kubernetes.io/name: redis } }
+spec:
+  selector: { app.kubernetes.io/name: redis }
+  ports: [{ name: redis, port: 6379 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: redis, labels: { app.kubernetes.io/name: redis, app.kubernetes.io/part-of: commerceflow-deps } }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app.kubernetes.io/name: redis } }
+  template:
+    metadata: { labels: { app.kubernetes.io/name: redis, app.kubernetes.io/part-of: commerceflow-deps } }
+    spec:
+      containers:
+        - name: redis
+          image: redis:8.12.0-alpine@sha256:5af80107c1eeecb484a2269b80a26d12bfa6521787da4663bd9f19f60a163483
+          command: ["sh", "-c", 'exec redis-server --requirepass "$REDIS_PASSWORD" --save "" --appendonly no --maxmemory 64mb --maxmemory-policy volatile-lru']
+          env:
+            - { name: REDIS_PASSWORD, valueFrom: { secretKeyRef: { name: commerceflow-secrets, key: REDIS_PASSWORD } } }
+          ports: [{ containerPort: 6379 }]
+          readinessProbe:
+            tcpSocket: { port: 6379 }
+            periodSeconds: 5
+          resources:
+            requests: { cpu: 50m, memory: 32Mi }
+            limits: { cpu: 500m, memory: 128Mi }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: keycloak, labels: { app.kubernetes.io/name: keycloak } }
+spec:
+  selector: { app.kubernetes.io/name: keycloak }
+  ports: [{ name: http, port: 8080 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: keycloak, labels: { app.kubernetes.io/name: keycloak, app.kubernetes.io/part-of: commerceflow-deps } }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app.kubernetes.io/name: keycloak } }
+  template:
+    metadata: { labels: { app.kubernetes.io/name: keycloak, app.kubernetes.io/part-of: commerceflow-deps } }
+    spec:
+      containers:
+        - name: keycloak
+          image: quay.io/keycloak/keycloak:26.8.2@sha256:7e66a96e4739239070aeaf72e4c5decf0f7f682cfc725b9f7ea2b336eaba38b3
+          args: ["start-dev", "--import-realm"]
+          env:
+            - { name: KC_BOOTSTRAP_ADMIN_USERNAME, value: kc-admin }
+            - { name: KC_BOOTSTRAP_ADMIN_PASSWORD, valueFrom: { secretKeyRef: { name: commerceflow-secrets, key: KC_BOOTSTRAP_ADMIN_PASSWORD } } }
+            # Same public issuer as Compose: clients reach Keycloak through a port-forward on 8180.
+            - { name: KC_HOSTNAME, value: "http://127.0.0.1:8180" }
+            - { name: KC_HOSTNAME_BACKCHANNEL_DYNAMIC, value: "true" }
+            - { name: KC_HEALTH_ENABLED, value: "true" }
+            - { name: KC_HTTP_ENABLED, value: "true" }
+            - { name: JAVA_OPTS_KC_HEAP, value: "-Xms256m -Xmx512m" }
+            - { name: KC_CI_ADMIN_SECRET, valueFrom: { secretKeyRef: { name: commerceflow-secrets, key: KC_CI_ADMIN_SECRET } } }
+            - { name: KC_CI_CUSTOMER_SECRET, valueFrom: { secretKeyRef: { name: commerceflow-secrets, key: KC_CI_CUSTOMER_SECRET } } }
+            - { name: KC_DEMO_CUSTOMER_PASSWORD, valueFrom: { secretKeyRef: { name: commerceflow-secrets, key: KC_DEMO_CUSTOMER_PASSWORD } } }
+            - { name: KC_DEMO_OPERATOR_PASSWORD, valueFrom: { secretKeyRef: { name: commerceflow-secrets, key: KC_DEMO_OPERATOR_PASSWORD } } }
+          ports: [{ containerPort: 8080 }, { containerPort: 9000 }]
+          readinessProbe:
+            httpGet: { path: /health/ready, port: 9000 }
+            periodSeconds: 10
+            failureThreshold: 30
+          resources:
+            requests: { cpu: 200m, memory: 512Mi }
+            limits: { cpu: "1", memory: 900Mi }
+          volumeMounts: [{ name: realm, mountPath: /opt/keycloak/data/import, readOnly: true }]
+      volumes: [{ name: realm, configMap: { name: keycloak-realm } }]
