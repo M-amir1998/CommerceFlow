@@ -119,3 +119,11 @@ startup failed, the already-launched service JVMs were never stopped. Fixed in `
 (stop everything on a failed start). The readiness window is now 180 s. Rerun on a quieter
 machine: `CheckoutEndToEndIT` 9/9 and `KeycloakRealmIT` 3/3, **PASS** (626 s including the
 build). Jar and image scans of the rebuilt artifacts: 0 HIGH or CRITICAL. Helm validation: PASS.
+
+### Release gate (v0.1.0)
+
+`./mvnw clean verify -Pintegration` failed twice in the end-to-end module on the same laptop:
+all six service JVMs, started together, froze early in startup (memory starvation, about 2.4 GB
+available) while each one alone starts in seconds. The harness now starts services one at a
+time, each ready before the next. The gate then passed in one run on the tagged tree: 481
+tests. Details in PROJECT_STATUS.md, "Release gate".

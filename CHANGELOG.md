@@ -2,12 +2,25 @@
 
 All notable changes are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
-[Semantic Versioning](https://semver.org/). No release has been tagged yet.
+[Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-11-29
+
+First development release, built and tested locally (not production-ready; payments are
+simulated). Release gate: one `./mvnw clean verify -Pintegration` run with 481 tests passing,
+Gitleaks and Trivy scans clean, Helm validation, and a recorded showcase run.
+
 ### Added
 
+- Documentation: ADRs 0010 to 0013 (bounded resources, Redis failure modes, trace context
+  through the outbox, Jenkins-only CI), tutorials, an interview guide, and operational runbooks
+  for Kafka, Redis and PostgreSQL outages, outbox growth, rate limiting, resource exhaustion,
+  migration failures and a local reset.
+- `Demo.java showcase`: 20 buyers race for 5 units, a duplicate request, and a compensated
+  checkout, printed as a timestamped transcript. `docs/assets/render_demo_gif.py` renders the
+  README animation from a recorded transcript, with a manifest (source, hash).
 - Helm chart for the six services (probes, rolling updates, hardened security contexts,
   per-service NetworkPolicies, optional HPA, PDB and ingress), schema-validated with
   kubeconform, plus a kind setup that deploys it with dev-only dependencies and runs the demo.
@@ -162,6 +175,9 @@ All notable changes are documented here. The format follows
 
 ### Fixed
 
+- End-to-end harness: six service JVMs starting at once on a memory-starved machine froze and
+  missed the readiness window (the release gate failed twice this way). Services now start one
+  at a time, each ready before the next. A failed start no longer leaks the launched processes.
 - Three HIGH vulnerabilities in transitive dependencies of `kafka-clients` (lz4-java 1.11.2,
   snappy-java 1.1.10.7), fixed by pinning lz4-java 1.11.4 and snappy-java 1.1.10.12.
 - The outbox claim query could take 33.6 s on a 12,000-message backlog (a nested loop chosen on

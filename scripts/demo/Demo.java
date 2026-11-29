@@ -48,8 +48,11 @@ public class Demo {
       // Amounts ending in 402: authorize succeeds, capture is rejected, the saga compensates.
       sku = "DEMO-CAPFAIL";
       priceMinor = 1402;
+    } else if (args.length > 0 && args[0].equals("showcase")) {
+      showcase();
+      return;
     } else if (args.length > 0) {
-      throw new IllegalArgumentException("usage: Demo [compensation]");
+      throw new IllegalArgumentException("usage: Demo [compensation|showcase]");
     }
     Map<String, String> env = dotenv(Path.of(".env"));
     String keycloak = "http://127.0.0.1:" + env.getOrDefault("KEYCLOAK_HOST_PORT", "8180");
@@ -164,6 +167,167 @@ public class Demo {
     }
     System.out.println("  notifications: " + notes + " (local fake sink, nothing is sent)");
     System.out.println("\nDemo finished: order " + orderId + " is " + state + ".");
+  }
+
+  // ---- showcase: compact, timestamped output that docs/assets/render_demo_gif.py animates ------
+
+  private static final long T0 = System.nanoTime();
+
+  private static void say(String line) {
+    System.out.printf(java.util.Locale.ROOT, "[%6.2fs] %s%n", (System.nanoTime() - T0) / 1e9, line);
+  }
+
+  /**
+   * Three real scenarios against the running stack, printed as a transcript: a race of 20 buyers
+   * for 5 units (sent to the order service directly, because the gateway would rate-limit one
+   * customer to a burst of 10), a duplicate POST, and a compensated checkout through the gateway.
+   */
+  private static void showcase() throws Exception {
+    Map<String, String> env = dotenv(Path.of(".env"));
+    String keycloak = "http://127.0.0.1:" + env.getOrDefault("KEYCLOAK_HOST_PORT", "8180");
+    String gateway = "http://127.0.0.1:" + env.getOrDefault("GATEWAY_HOST_PORT", "8080");
+    String product = "http://127.0.0.1:" + env.getOrDefault("PRODUCT_HOST_PORT", "8081");
+    String orders = "http://127.0.0.1:" + env.getOrDefault("ORDER_HOST_PORT", "8082");
+    String inventory = "http://127.0.0.1:" + env.getOrDefault("INVENTORY_HOST_PORT", "8083");
+    String payment = "http://127.0.0.1:" + env.getOrDefault("PAYMENT_HOST_PORT", "8084");
+    String operator = token(keycloak, "commerceflow-ci-admin", secret(env, "KC_CI_ADMIN_SECRET"));
+    String customer =
+        token(keycloak, "commerceflow-ci-customer", secret(env, "KC_CI_CUSTOMER_SECRET"));
+    String run = Long.toString(System.currentTimeMillis() % 100000);
+
+    // 1. Race: 20 buyers, 5 units.
+    String race = "SHOW-RACE-" + run;
+    fixture(product, inventory, operator, race, 1299, 5);
+    say("race: 20 buyers, " + race + " has 5 in stock");
+    List<String> ids = java.util.Collections.synchronizedList(new ArrayList<>());
+    List<HttpResponse<String>> rejected = java.util.Collections.synchronizedList(new ArrayList<>());
+    java.util.concurrent.atomic.AtomicInteger shed = new java.util.concurrent.atomic.AtomicInteger();
+    try (var pool = java.util.concurrent.Executors.newFixedThreadPool(20)) {
+      for (int i = 0; i < 20; i++) {
+        pool.submit(
+            () -> {
+              // A 503 (bulkhead full or breaker open) creates no order: retry with the SAME key,
+              // with backoff, as the API contract tells clients to.
+              String buyerKey = "show-" + UUID.randomUUID();
+              for (int attempt = 1; attempt <= 20; attempt++) {
+                HttpResponse<String> r =
+                    send(
+                        "POST",
+                        orders + "/api/v1/orders",
+                        "{\"items\":[{\"sku\":\"" + race + "\",\"quantity\":1}]}",
+                        customer,
+                        buyerKey);
+                if (r.statusCode() == 202) {
+                  ids.add(field(r.body(), "id"));
+                  return null;
+                }
+                if (r.statusCode() != 503) {
+                  rejected.add(r);
+                  return null;
+                }
+                shed.incrementAndGet();
+                Thread.sleep(Math.min(2000, 200L * attempt)
+                    + java.util.concurrent.ThreadLocalRandom.current().nextLong(200));
+              }
+              return null;
+            });
+      }
+    }
+    if (ids.isEmpty()) {
+      if (rejected.isEmpty()) {
+        throw new IllegalStateException("race: no order request completed (timeouts or errors)");
+      }
+      fail(rejected.get(0));
+    }
+    say("race: " + ids.size() + " of 20 accepted (202), outcome pending; "
+        + shed.get() + " overload 503s retried with the same key");
+    String lastStock = "";
+    Instant deadline = Instant.now().plusSeconds(120);
+    while (Instant.now().isBefore(deadline)) {
+      HttpResponse<String> st =
+          send("GET", inventory + "/api/v1/admin/inventory/" + race, null, operator, null);
+      String now = "on hand " + field(st.body(), "onHand") + ", reserved " + field(st.body(), "reserved");
+      if (!now.equals(lastStock)) {
+        say("stock: " + now);
+        lastStock = now;
+      }
+      int confirmed = 0;
+      int failed = 0;
+      for (String id : ids) {
+        String state =
+            field(send("GET", orders + "/api/v1/orders/" + id, null, customer, null).body(), "state");
+        confirmed += state.equals("CONFIRMED") ? 1 : 0;
+        failed += state.equals("FAILED") ? 1 : 0;
+      }
+      if (confirmed + failed == ids.size()) {
+        say("race: CONFIRMED " + confirmed + ", FAILED " + failed + " (insufficient stock): "
+            + (confirmed <= 5 ? "never oversold" : "OVERSOLD"));
+        break;
+      }
+      Thread.sleep(400);
+    }
+
+    // 2. Duplicate POST with the same Idempotency-Key.
+    String dup = "SHOW-DUP-" + run;
+    fixture(product, inventory, operator, dup, 1299, 5);
+    String key = "show-dup-" + UUID.randomUUID();
+    String body = "{\"items\":[{\"sku\":\"" + dup + "\",\"quantity\":1}]}";
+    String first = field(send("POST", gateway + "/api/v1/orders", body, customer, key).body(), "id");
+    String second = field(send("POST", gateway + "/api/v1/orders", body, customer, key).body(), "id");
+    say("retry with the same Idempotency-Key: " + (first.equals(second) ? "same order " + first.substring(0, 8) + ", no duplicate" : "DIFFERENT ORDERS"));
+
+    // 3. Compensation: authorize succeeds, capture is rejected.
+    String comp = "SHOW-COMP-" + run;
+    fixture(product, inventory, operator, comp, 1402, 5);
+    String order =
+        field(
+            send(
+                    "POST",
+                    gateway + "/api/v1/orders",
+                    "{\"items\":[{\"sku\":\"" + comp + "\",\"quantity\":1}]}",
+                    customer,
+                    "show-comp-" + UUID.randomUUID())
+                .body(),
+            "id");
+    say("checkout " + order.substring(0, 8) + " through the gateway (provider will reject the capture)");
+    String state = "";
+    while (!TERMINAL.contains(state)) {
+      String now =
+          field(send("GET", gateway + "/api/v1/orders/" + order, null, customer, null).body(), "state");
+      if (!now.equals(state)) {
+        say("saga: " + now);
+        state = now;
+      }
+      Thread.sleep(150);
+    }
+    HttpResponse<String> st =
+        send("GET", inventory + "/api/v1/admin/inventory/" + comp, null, operator, null);
+    say("compensated: stock back to " + field(st.body(), "onHand") + ", payment ledger "
+        + all(send("GET", payment + "/api/v1/admin/payments/" + order, null, operator, null).body(), "entryType"));
+  }
+
+  private static void fixture(
+      String product, String inventory, String operator, String sku, long price, int stock)
+      throws Exception {
+    HttpResponse<String> created =
+        send(
+            "POST",
+            product + "/api/v1/admin/products",
+            "{\"sku\":\"" + sku + "\",\"name\":\"" + sku + "\",\"price\":{\"amountMinor\":" + price
+                + ",\"currency\":\"EUR\"}}",
+            operator,
+            null);
+    if (created.statusCode() != 201 && created.statusCode() != 409) {
+      fail(created);
+    }
+    expect(
+        send(
+            "POST",
+            inventory + "/api/v1/admin/inventory/" + sku + "/receipts",
+            "{\"quantity\":" + stock + ",\"reason\":\"showcase fixture\"}",
+            operator,
+            null),
+        200);
   }
 
   // ---- helpers ----------------------------------------------------------------------------

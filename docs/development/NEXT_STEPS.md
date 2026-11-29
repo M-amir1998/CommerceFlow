@@ -4,15 +4,15 @@ Updated at the end of every milestone. Start a new session by reading this file 
 `PROJECT_STATUS.md`, then run `git status`, `git log --oneline -5` and `git fetch` to compare
 with `origin/main`.
 
-## Immediately next: milestone 16 (docs, visual assets and release gate)
+## Immediately next
 
-Milestone 15 is complete (Helm deployed on kind; CI gates pass locally). Remaining:
+All 16 milestones are complete and `v0.1.0` is tagged (a local development release). The
+highest-value next steps, in order:
 
-1. The README rewritten around the real evidence, with a demo animation rendered from a real
-   transcript (`Demo.java showcase`, `docs/assets/render_demo_gif.py`).
-2. Tutorials, interview guide, runbooks and ADRs 0010 to 0013 (written; to be committed).
-3. Release gate: a clean build with every test, scans, the demo, and a final git review. Tag
-   `v0.1.0` only if every gate passes, and record why if not.
+1. Run the `Jenkinsfile` on a real Jenkins agent and record the result.
+2. Verify NetworkPolicy enforcement on a CNI with working nftables.
+3. Raise completion throughput in order-service (the load report's finding 4), then rerun the
+   load studies against the SLOs.
 
 ## Known follow-ups
 
@@ -29,6 +29,11 @@ Milestone 15 is complete (Helm deployed on kind; CI gates pass locally). Remaini
 - Run the `Jenkinsfile` on a real Jenkins agent. Until then, report only local equivalents.
 - Verify NetworkPolicy enforcement on a CNI with working nftables (a Linux host, Calico or Cilium).
 - Docker Desktop's VM uses cgroup v1: Kubernetes 1.35+ kind nodes do not start there.
+- A cold burst of concurrent checkouts can be refused with 503 at first: the catalog lookup
+  times out while product-service warms up, the circuit breaker opens, and the bulkhead
+  (16) sheds the rest. Clients must retry with the same Idempotency-Key (the showcase does;
+  its first cold run accepted 0 of 20, a later one 3 of 20 while the breaker was half-open).
+  Consider a catalog warm-up before readiness, or Retry-After on these 503s.
 - Add a request-body size limit per service (Tomcat does not cap JSON bodies). The gateway
   enforces 64 KB for public traffic, but the service ports are reachable directly.
 - Consider keyset pagination for large catalogs. Offset paging is bounded by `max-page-number`.

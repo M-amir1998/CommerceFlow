@@ -1,0 +1,11 @@
+{
+  "output": "docs/assets/checkout-demo.gif",
+  "bytes": 156045,
+  "frames": 15,
+  "source_script": "scripts/demo/Demo.java (mode: showcase)",
+  "renderer": "docs/assets/render_demo_gif.py",
+  "transcript": "docs/assets/checkout-demo.transcript.txt",
+  "transcript_sha256": "75694a917cd26d788162e13b7b22ad9e89d59b005d61a8357c0e4044fa80e3cb",
+  "rendered_utc": "2026-11-29T20:30:37+00:00",
+  "note": "Every line is copied from the transcript of a real run; timings are compressed."
+}

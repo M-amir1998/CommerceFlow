@@ -11,7 +11,11 @@
 | [0007](0007-shared-messaging-mechanism-library.md) | A small shared library for the reliable-messaging mechanism | accepted |
 | [0008](0008-orchestrated-checkout-saga.md) | Orchestrated checkout saga, order of effects, and no distributed transaction | accepted |
 | [0009](0009-oidc-resource-servers-and-keycloak-realm.md) | Every service is an OIDC resource server; one versioned Keycloak realm | accepted |
+| [0010](0010-bounded-resources-and-local-profiles.md) | Explicitly bounded resources and opt-in local profiles | accepted |
+| [0011](0011-redis-as-optional-cache-and-rate-limit-store.md) | Redis only for the read cache and rate limits, with declared failure modes | accepted |
+| [0012](0012-trace-context-through-the-outbox.md) | W3C trace context carried through the outbox | accepted |
+| [0013](0013-jenkins-only-ci-with-local-equivalents.md) | Jenkins-only CI, with a script that runs the same gates locally | accepted |
 
-Planned (written when the corresponding milestone is implemented): local resource profiles; Jenkins; why not distributed two-phase commit.
+Why not distributed two-phase commit, separate database ownership and the order of effects are part of ADRs [0002](0002-monorepo-with-independent-services.md) and [0008](0008-orchestrated-checkout-saga.md).
 
 New ADRs copy the structure of the existing ones: context, decision, consequences.

@@ -1,0 +1,15 @@
+[  0.36s] race: 20 buyers, SHOW-RACE-4335 has 5 in stock
+[  1.92s] race: 20 of 20 accepted (202), outcome pending; 0 overload 503s retried with the same key
+[  1.95s] stock: on hand 5, reserved 0
+[  3.65s] stock: on hand 5, reserved 5
+[  4.92s] stock: on hand 0, reserved 0
+[  6.91s] race: CONFIRMED 5, FAILED 15 (insufficient stock): never oversold
+[  7.09s] retry with the same Idempotency-Key: same order b8e815e7, no duplicate
+[  7.20s] checkout 2476c028 through the gateway (provider will reject the capture)
+[  7.23s] saga: RESERVING
+[  8.72s] saga: AUTHORIZING
+[  9.65s] saga: COMMITTING_STOCK
+[ 10.19s] saga: CAPTURING
+[ 11.29s] saga: COMPENSATING
+[ 12.84s] saga: FAILED
+[ 13.07s] compensated: stock back to 5, payment ledger [AUTHORIZED, VOIDED]

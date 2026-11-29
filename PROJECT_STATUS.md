@@ -6,9 +6,9 @@ working, with evidence), **BLOCKED** (cannot run; prerequisite named), **PLANNED
 | Field | Value |
 |---|---|
 | Repository | https://github.com/M-amir1998/CommerceFlow |
-| Version | 0.1.0-SNAPSHOT (no release tagged) |
+| Version | 0.1.0 (tag `v0.1.0`, a development release; see Release gate) |
 | Branch | `main` |
-| Current milestone | 16 (docs, assets and release gate) next; milestone 15 complete |
+| Current milestone | All 16 milestones complete |
 | Last verified remote SHA | see the Git verification log below |
 | Tested OS | Windows 11 Pro 10.0.26300, Git Bash and Windows PowerShell 5.1 |
 | Hardware | 12 logical CPUs, 15.6 GiB RAM, about 70 GiB free disk |
@@ -35,7 +35,7 @@ working, with evidence), **BLOCKED** (cannot run; prerequisite named), **PLANNED
 | 13 | Failure drills and acceptance | VALIDATED (local) | `FailureDrillsIT` 7/7 on real processes: payment, inventory and order service killed and restarted, Kafka and PostgreSQL frozen, slow provider, saga budget exhausted. Safety (charged once, stock conserved) and liveness checked separately; recovery times recorded. Every specification scenario is mapped to a test (`docs/reliability/failure-drills.md`). DLQ redrive tool with audit (`DlqRedriveIT` 3, `DlqRedriveTest` 2). Alerts seen firing on the observe stack (`MessagesDeadLettered`, `StuckOrders`). Fixed: hung requests on a frozen database (JDBC socket timeout) and a dead-letter alert that missed the first dead letter |
 | 14 | Benchmarks | VALIDATED (local) | k6 2.4 harness with resource guard, quiescence between studies, database-timestamp completion times and independent invariants (`benchmarks/`). Three full runs recorded in `results/`. Fixed run: acceptance peaks at 37 to 54 orders/s; completion is CPU-bound in order-service; limited stock confirms exactly 100 of 100; idempotency exact; a 30 s broker freeze under load fully recovers (6,551 of 6,551 confirmed). The SLOs are missed under sustained load (reported). Found and fixed: outbox claim query 33.6 s to 17 ms on a 12,000-message backlog (the relay had stalled), rate-limit deadline too tight, stale jars without `clean`. `docs/benchmarks/checkout-load.md` |
 | 15 | Kubernetes and Jenkins hardening | VALIDATED (local), with blockers | Helm chart: `helm lint --strict` and kubeconform (Kubernetes 1.31 schemas) for the defaults (25 objects) and all optional features (26); deployed to kind (Kubernetes 1.34.11): six pods ready, demo order CONFIRMED. **BLOCKED:** NetworkPolicy enforcement (kindnet's nftables fails on the WSL2 kernel); Kubernetes 1.35+ nodes (cgroup v1 VM). Jenkinsfile with secret scan, SBOM, Trivy jar and image scans, Helm checks, separate end-to-end stage and opt-in drills, load, kind and docs drift. **Not executed on Jenkins** (no controller); `scripts/ci-local.sh` ran all 16 gates: PASS. Three HIGH CVEs in transitive Kafka compression libraries fixed by pinning (0 HIGH or CRITICAL left); gates rerun after the pins: PASS (the end-to-end smoke failed once under host memory pressure, which exposed and fixed leaked service JVMs on a failed start; PASS on rerun) |
-| 16 | Docs, assets and release | PLANNED | |
+| 16 | Docs, assets and release | VALIDATED (local) | README rebuilt around measured evidence, with a demo animation rendered from a real `Demo.java showcase` transcript (20 buyers for 5 units: exactly 5 CONFIRMED; a duplicate POST returns the same order; a rejected capture is compensated). ADRs 0010 to 0013, tutorials, interview guide, runbooks. Release gate passed (below); tagged `v0.1.0` |
 
 ## Components
 
@@ -88,24 +88,25 @@ working, with evidence), **BLOCKED** (cannot run; prerequisite named), **PLANNED
 | Security scans and SBOM | VALIDATED (local) | Gitleaks (history): 0 findings. Trivy 0.76.2 on jars and six images: 0 HIGH or CRITICAL after pinning lz4-java 1.11.4 and snappy-java 1.1.10.12. CycloneDX 1.6 SBOM, 236 components |
 | Benchmarks | VALIDATED (local) | Catalog SQL index study, cache vs database latency, and checkout load and recovery studies (`docs/benchmarks/checkout-load.md`, raw summaries in `results/B2026*`). Laptop numbers only |
 
-## Test counts (latest local run)
+## Test counts (release-gate run, 2026-11-29)
 
 | Suite | Pass | Fail | Skip | Command |
 |---|---|---|---|---|
 | Unit + web slice + ArchUnit (product-service) | 69 | 0 | 0 | `./mvnw clean verify` |
 | Integration, Testcontainers PostgreSQL and Redis (product-service) | 25 | 0 | 0 | `./mvnw -Pintegration -pl services/product-service verify` |
 | Unit + ArchUnit (inventory-service) | 45 | 0 | 0 | `./mvnw -pl services/inventory-service verify` |
-| Integration, Testcontainers PostgreSQL and Kafka (inventory-service) | 51 | 0 | 0 | `./mvnw -Pintegration -pl services/inventory-service verify` |
+| Integration, Testcontainers PostgreSQL and Kafka (inventory-service) | 55 | 0 | 0 | `./mvnw -Pintegration -pl services/inventory-service verify` |
 | Contract tests (contracts/events) | 86 | 0 | 0 | `./mvnw -pl contracts/events verify` |
 | Real Kafka broker smoke (contracts/events) | 1 | 0 | 0 | `./mvnw -Pintegration -pl contracts/events verify` |
 | Unit (libs/messaging; failure classification, trace propagation with the real OpenTelemetry bridge) | 5 | 0 | 0 | `./mvnw -pl libs/messaging test` |
+| Unit (libs/security; resource-server baseline) | 3 | 0 | 0 | `./mvnw -pl libs/security test` |
 | Outbox relay, real PostgreSQL and Kafka (libs/messaging; includes the 12,000-message claim regression) | 7 | 0 | 0 | `./mvnw -Pintegration -pl contracts/events,libs/messaging verify` |
 | Unit + WireMock + ArchUnit (order-service) | 60 | 0 | 0 | `./mvnw -pl services/order-service verify` |
 | Integration, Testcontainers PostgreSQL and Kafka (order-service) | 35 | 0 | 0 | `./mvnw -Pintegration -pl services/order-service verify` |
 | Unit + ArchUnit (payment-service) | 12 | 0 | 0 | `./mvnw -pl services/payment-service verify` |
-| Integration, Testcontainers PostgreSQL and Kafka (payment-service) | 17 | 0 | 0 | `./mvnw -Pintegration -pl services/payment-service verify` |
+| Integration, Testcontainers PostgreSQL and Kafka (payment-service) | 20 | 0 | 0 | `./mvnw -Pintegration -pl services/payment-service verify` |
 | Unit (notification-worker) | 10 | 0 | 0 | `./mvnw -pl services/notification-worker test` |
-| Integration, Testcontainers PostgreSQL and Kafka (notification-worker) | 8 | 0 | 0 | `./mvnw -Pintegration -pl services/notification-worker verify` |
+| Integration, Testcontainers PostgreSQL and Kafka (notification-worker) | 11 | 0 | 0 | `./mvnw -Pintegration -pl services/notification-worker verify` |
 | Integration, WireMock upstream and issuer, real Redis (api-gateway) | 13 | 0 | 0 | `./mvnw -Pintegration -pl services/api-gateway verify` |
 | End to end, 5 service processes and the gateway plus PostgreSQL, Kafka, Redis and a test issuer (integration-tests) | 9 | 0 | 0 | `./mvnw -Pintegration verify` |
 | Failure drills, real processes and containers (integration-tests) | 7 | 0 | 0 | `./mvnw -Pintegration -pl integration-tests verify -Dit.test=FailureDrillsIT` |
@@ -202,11 +203,30 @@ branches (104/131). Reported but not gated until a baseline exists across busine
 | 13 | `67363b8` test(reliability): verify checkout under concurrent failures | yes | yes | `67363b8` = `origin/main` |
 | 14 | `8a825e7` feat(benchmarks): add reproducible checkout load and recovery studies | yes | yes | `8a825e7` = `origin/main` |
 | 15a | `11add1f` feat(deployment): add Helm-based deployment | yes | yes | `11add1f` = `origin/main` |
-| 15b | see `git log` (subject `ci: enforce backend quality and security gates`) | pending | pending | pending |
+| 15b | `7e7cd35` ci: enforce backend quality and security gates | yes | yes | `7e7cd35` = `origin/main` |
+| 15c | `f660665` test(e2e): start the service processes one at a time | yes | yes | `f660665` = `origin/main` |
+| 16 | see `git log` (subject `docs: publish architecture, measured results and operational guide`), tag `v0.1.0` | yes | yes | checked with `git ls-remote` after the push |
+
+## Release gate (2026-11-29, tag `v0.1.0`)
+
+| Gate | Result |
+|---|---|
+| `./mvnw clean verify -Pintegration` on the tagged tree (version 0.1.0) | PASS: 481 tests, 0 failures, 0 skipped (292 unit, contract and architecture; 170 integration; 19 end to end, including the 7 failure drills). SpotBugs and Spotless pass |
+| Earlier attempts | The same command failed twice in the end-to-end module: six service JVMs starting together froze on this laptop (about 2.4 GB of RAM available, other applications open) and missed the readiness window. Every other module passed. Fixed in the harness (sequential start, `f660665`), not by relaxing a test |
+| Secret scan | Gitleaks over the whole history: 0 findings. A working-tree scan finds only git-ignored files (`.env`, `.local/`, `target/`, raw k6 output); no tracked file contains a token |
+| Vulnerability scan | Trivy 0.76.2: jars and all six rebuilt images, 0 HIGH or CRITICAL, including unfixed |
+| Helm | `deployment/helm/validate.sh`: lint, 25 and 26 objects valid |
+| Demo | `Demo.java showcase` against the Compose stack (transcript in `docs/assets`) |
+| Jenkins | **Not executed on a controller** (none available); the same gates ran locally |
+
+Not claimed by the tag: production readiness, Jenkins execution, NetworkPolicy enforcement,
+meeting the SLOs under sustained load (they are missed on this hardware, see the load report).
 
 ## Blockers
 
 1. **No Jenkins controller:** the pipeline is unexecuted. Local equivalents are reported instead.
+2. **NetworkPolicy enforcement untested:** kindnet's nftables fails on this WSL2 kernel; the
+   policies are applied but not verified (docs/deployment/kubernetes.md).
 
 Resolved: Docker Desktop was installed but stopped. It was started on 2026-11-28 (WSL2 backend
 already configured, no elevation or installation needed).

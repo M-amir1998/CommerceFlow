@@ -1,209 +1,234 @@
 # CommerceFlow
 
-Event-driven e-commerce microservices platform built with Java 21 and Spring Boot. It is a
-learning and portfolio project: the goal is a backend whose transactional correctness, failure
-handling and engineering trade-offs can be explained, reproduced and tested independently.
+Event-driven e-commerce backend in Java 21 and Spring Boot: limited stock, concurrent buyers,
+independent service databases, Kafka, and a simulated payment provider. Every guarantee is
+backed by a test that tries to break it.
 
-> **Status: early development (milestone 16 of 16).** Catalog, inventory, order and a simulated
-> payment service run on PostgreSQL. A transactional outbox, idempotent Kafka consumers and DLQs
-> connect them. The checkout saga (reserve, authorize, commit stock, capture, confirm, with
-> compensation and manual review) runs **end to end across the real services**: an automated suite
-> launches the service jars as processes against real Kafka and PostgreSQL. A notification
-> worker records each outcome to a local fake sink. Every HTTP service validates Keycloak tokens
-> itself (tested against the real Keycloak image), and a thin API gateway is the only public
-> entrypoint (route allowlist, edge token check, request ids, Redis-backed rate limits). Product
-> reads are cached in Redis with bounded staleness. The whole platform runs in Docker Compose with one
-> command (`scripts/demo.sh`), and with `scripts/observe.sh` every checkout is one trace across all
-> services, next to Prometheus metrics and Grafana dashboards. Failure drills kill and restart
-> services and freeze the broker and the database, then check that nobody was charged twice and no
-> stock was lost. k6 load studies measure where it saturates on a laptop (and found a relay bug
-> that stalled the outbox under large backlogs, now fixed). Still to come: Kubernetes and the
-> release gate. [PROJECT_STATUS.md](PROJECT_STATUS.md) lists what is
-> VALIDATED and with which evidence. Benchmark numbers are laptop measurements, not capacity claims.
+![Java 21](https://img.shields.io/badge/Java-21-blue) ![Spring Boot 4.1](https://img.shields.io/badge/Spring%20Boot-4.1.3-green) ![License: MIT](https://img.shields.io/badge/license-MIT-lightgrey)
+
+> **Status: v0.1.0, a development release built and tested locally.** All 16 planned milestones are
+> implemented. PROJECT_STATUS.md marks each item VALIDATED, IMPLEMENTED or BLOCKED with evidence.
+> Not claimed: production readiness, high availability, exactly-once delivery, any compliance.
+> Payments are **simulated**: no card data and no money is involved. The Jenkins pipeline has
+> **not** run on a Jenkins controller yet; its gates run locally (`scripts/ci-local.sh`).
+
+![A real run of the showcase: 20 buyers race for 5 units, a duplicate request, a compensated checkout](docs/assets/checkout-demo.gif)
+
+*A real transcript of `java scripts/demo/Demo.java showcase` against the local stack, rendered by
+[docs/assets/render_demo_gif.py](docs/assets/render_demo_gif.py). Nothing in it is scripted text:
+20 concurrent buyers (sent to the order service directly, since the gateway would rate-limit one
+customer's burst), 5 units, exactly 5 confirmed; a retried request returns the same order; a
+rejected capture is compensated.*
 
 ## The problem
 
-Accept orders for limited stock under concurrent requests. Coordinate inventory and a
-**simulated** payment provider across independent service databases. Survive duplicate messages,
-crashes and partial failures. Prove it with tests and measured workloads, not claims.
+Accept orders for limited stock under concurrent requests. Coordinate stock and payment across
+independent service databases with no distributed transaction. Survive duplicate messages,
+crashes and outages. Prove it with tests, failure drills and measured load, not claims.
 
-## Target architecture
+## Architecture
 
 ```mermaid
 flowchart LR
-  client([Client]) --> gw[API gateway]
-  gw --> product[Product service]
-  gw --> order[Order service<br/>saga orchestrator]
-  order <-- commands / events --> kafka[(Kafka)]
-  kafka <--> inventory[Inventory service]
-  kafka <--> payment[Payment service<br/>simulated provider]
+  client([Client]) -->|JWT| gw[API gateway<br/>allowlist, edge auth,<br/>rate limit, request ids]
+  gw --> product[Product service<br/>catalog, Redis read cache]
+  gw --> order[Order service<br/>idempotent API, saga]
+  order -->|price lookup<br/>breaker + bulkhead| product
+  order <-->|commands / events<br/>outbox + inbox| kafka[(Kafka)]
+  kafka <--> inventory[Inventory service<br/>row-locked reservations]
+  kafka <--> payment[Payment service<br/>simulated provider, ledger]
   kafka --> notify[Notification worker]
-  product --- pdb[(catalog DB)]
-  order --- odb[(orders DB)]
-  inventory --- idb[(inventory DB)]
-  payment --- paydb[(payments DB)]
-  kc[Keycloak OIDC] -. tokens .- gw
+  product --- pdb[(catalog)]
+  order --- odb[(orders)]
+  inventory --- idb[(inventory)]
+  payment --- paydb[(payments)]
+  notify --- ndb[(notifications)]
+  kc[Keycloak] -. OIDC tokens .- client
 ```
 
-Each service owns its own PostgreSQL database and schema migrations. There is no distributed
-ACID transaction. The order service runs an orchestrated saga (reserve stock, authorize payment,
-commit stock, capture payment, confirm), with explicit compensation, a transactional outbox and
-idempotent inbox consumers. Kafka delivery is designed as **at-least-once** with idempotent
-business effects. Details: [docs/architecture/overview.md](docs/architecture/overview.md).
+Each service owns its PostgreSQL database and migrations; nothing reads another service's
+tables. The order service orchestrates the checkout as a saga with explicit compensation. Every
+message goes through a transactional outbox, and every consumer deduplicates through an inbox.
+Delivery is at-least-once with idempotent effects.
 
-## What exists today
+### Checkout
 
-| Area | State |
-|---|---|
-| Maven multi-module build, Maven Wrapper (pinned and checksummed), Enforcer, Spotless, SpotBugs, JaCoCo | Implemented, runs locally |
-| `product-service` domain core: `Money` (integer minor units), `Sku`, `Product` lifecycle | Implemented, unit tested |
-| Catalog REST API: CRUD, lifecycle, filter/sort allowlist, bounded paging, `ETag`/`If-Match` optimistic locking, RFC 9457 errors | Implemented, tested against real PostgreSQL (Testcontainers) |
-| Flyway migrations, DB CHECK/UNIQUE constraints, concurrency tests (duplicate-SKU race, lost-update race) | Implemented, passing |
-| OpenAPI 3.1 contract with drift test | `contracts/openapi/product-service.json` |
-| Inventory service: all-or-nothing, idempotent stock reservations with a global lock order; audited stock movements | Implemented. Tests show no oversell (40 buyers, 10 units), no deadlock and no duplicate holds, against real PostgreSQL |
-| Order service: `POST /orders` with `Idempotency-Key` (one order per customer and key, also under concurrency), frozen prices, 202 + Location, keyset history, JWT roles and object-level authorization, transactional outbox row | Implemented, tested against real PostgreSQL with test JWTs |
-| Event contracts: versioned envelope, 25 command/event types, JSON Schemas and examples, codec with allowlist, size limit and version gate | Implemented; contract tests and a real-broker test pass |
-| Transactional outbox relay and idempotent consumers (inbox, DLQ), shared mechanism library | Implemented; tested on a real broker, including crash windows and a paused broker |
-| Simulated payment service: idempotent authorize/capture/void/refund, append-only ledger, reconciliation of crashes and ambiguous timeouts | Implemented; tests show one charge per operation under duplicates, crashes, timeouts and races |
-| Checkout saga with compensation (release; void; reverse+void), manual review, deadlines and an audited operator retry | Implemented; tested in-service and end to end |
-| Notification worker: one notification per order outcome (inbox plus unique business key), retried delivery to a local fake sink, synthetic `example.invalid` recipients only | Implemented; tested on a real broker and end to end |
-| OIDC in every service: Keycloak realm import (PKCE public client, client-credential automation clients, no password grant), audience check, realm roles, deny by default | Implemented; tested per service, end to end with forged tokens, and against the real Keycloak image |
-| End-to-end suite: 5 service processes, real Kafka and PostgreSQL, test-only token issuer | 8 scenarios pass, including 20 concurrent buyers for 5 units (exactly 5 confirmed) and forged-token rejection |
-| Compose file with PostgreSQL (per-service databases and non-superuser roles) and one Kafka broker (KRaft) | Implemented, started locally |
-| ArchUnit layering rules | Implemented, passing |
-| Jenkinsfile (lean stages) | Written, **not yet executed on a Jenkins controller** |
-| Everything else in the architecture diagram | Planned, see the [implementation plan](docs/development/IMPLEMENTATION_PLAN.md) |
+```mermaid
+sequenceDiagram
+  participant C as Client
+  participant O as Order service
+  participant I as Inventory
+  participant P as Payment (simulated)
+  C->>O: POST /orders (Idempotency-Key)
+  O->>O: claim key, freeze prices, store order + outbox (one tx)
+  O-->>C: 202 Accepted (durable, outcome pending)
+  O->>I: ReserveInventory
+  I-->>O: InventoryReserved
+  O->>P: AuthorizePayment
+  P-->>O: PaymentAuthorized
+  O->>I: CommitInventory
+  I-->>O: InventoryCommitted
+  O->>P: CapturePayment
+  P-->>O: PaymentCaptured
+  O->>O: CONFIRMED, notify
+```
+
+### When a step fails
+
+```mermaid
+sequenceDiagram
+  participant O as Order service
+  participant I as Inventory
+  participant P as Payment (simulated)
+  Note over O,P: stock committed, then the capture is rejected
+  P-->>O: PaymentOperationFailed (CAPTURE_REJECTED)
+  O->>I: ReverseInventory
+  I-->>O: InventoryReversed
+  O->>P: VoidPayment
+  P-->>O: PaymentVoided
+  O->>O: FAILED (stock back, authorization voided)
+  Note over O: an outcome that cannot be known goes to MANUAL_REVIEW, never to CONFIRMED
+```
+
+## Guarantees and where they are proven
+
+| Guarantee | Mechanism | Evidence |
+|---|---|---|
+| Never oversold | row locks in a global order, decided under lock; DB constraints | 20 buyers for 5 units; 500 attempts for 100 units in every load run: exactly 100 confirmed |
+| Charged at most once | saga-chosen operation ids, unique ledger entries, reconciliation of unknown outcomes | counted at the simulated provider in every drill and load study |
+| One order per idempotency key | key claim + canonical request hash | 180 concurrent replays, one order per key; mismatching bodies get 409 |
+| No lost messages | transactional outbox | Kafka frozen under load: 6,551 of 6,551 orders confirmed afterwards |
+| Duplicates have no effect | inbox in the same transaction as the effect | redelivery after commit-before-ack tests |
+| Every accepted order ends terminal | deadlines, compensation, manual review | saga budget drill; crash drills |
+| Crash-safe | durable saga state | payment, inventory and order services killed (`kill -9`) mid-checkout: all recovered, charged once |
+
+Limitations: single-node Kafka and PostgreSQL locally (no HA), at-least-once (not exactly-once)
+delivery, Kafka without authentication, one CPU per service in the measured setup. Details:
+[failure drills](docs/reliability/failure-drills.md), [load studies](docs/benchmarks/checkout-load.md).
 
 ## Quick start
 
-Requirements: JDK 21, Git. Docker is needed later for integration tests and the local stack.
-
-If you don't have a JDK, `scripts/bootstrap-jdk.sh` (Bash) or `scripts\bootstrap-jdk.ps1`
-(PowerShell) downloads a portable Temurin 21 into the git-ignored `.local/` folder and verifies
-its checksum. It needs no admin rights and does not change PATH.
+Requirements: JDK 21 (or `scripts/bootstrap-jdk.sh` for a portable one), Docker with about
+3 GiB of free memory, Git.
 
 ```bash
-# Bash (Linux, macOS, WSL, Git Bash)
-scripts/bootstrap-jdk.sh                      # optional
-export JAVA_HOME="$(scripts/bootstrap-jdk.sh --print-home)"
-scripts/doctor.sh                             # read-only environment check
-./mvnw verify                                 # format check, unit tests, SpotBugs, coverage report
+scripts/init-env.sh            # .env with generated local secrets (git-ignored, never printed)
+scripts/build-images.sh        # clean build: jars, then six service images
+scripts/demo.sh                # starts the stack, places an order through the gateway, shows the result
+scripts/observe.sh             # optional: Prometheus, Grafana (http://127.0.0.1:3000), Jaeger (http://127.0.0.1:16686)
+docker compose --profile demo down
 ```
 
-```powershell
-# Windows PowerShell
-.\scripts\bootstrap-jdk.ps1                   # optional
-$env:JAVA_HOME = (& .\scripts\bootstrap-jdk.ps1 -PrintHome)
-.\scripts\doctor.ps1
-.\mvnw.cmd verify
-```
+PowerShell: `scripts\init-env.ps1`, `scripts\build-images.ps1`, `scripts\demo.ps1`,
+`scripts\observe.ps1`. Build and test only: `./mvnw verify` (unit), `./mvnw -Pintegration verify`
+(Testcontainers; needs Docker). More: [local stack](docs/development/local-stack.md).
 
-### Run the whole platform (needs Docker, about 3 GiB of RAM)
+## API
+
+All public traffic goes through the gateway on `127.0.0.1:8080`. Tokens come from Keycloak
+(client credentials for automation; `scripts/demo/Demo.java` shows the full flow).
 
 ```bash
-scripts/init-env.sh                 # .env with generated local secrets (git-ignored, never printed)
-scripts/build-images.sh             # jars on the host, then six service images
-scripts/demo.sh                     # starts the stack, places an order through the gateway, shows the result
-docker compose --profile demo down  # stop (data kept); scripts/reset.sh lists what a reset would delete
+curl http://127.0.0.1:8080/api/v1/products?size=5                       # public catalog
+curl -X POST http://127.0.0.1:8080/api/v1/orders \
+  -H "Authorization: Bearer $TOKEN" -H "Idempotency-Key: $(uuidgen)" \
+  -H 'Content-Type: application/json' -d '{"items":[{"sku":"DEMO-MUG","quantity":1}]}'
+# -> 202 Accepted, Location: /api/v1/orders/<id>; poll it until CONFIRMED, FAILED or MANUAL_REVIEW
 ```
 
-PowerShell: `scripts\init-env.ps1`, `scripts\build-images.ps1`, `scripts\demo.ps1`. Details,
-profiles, the measured memory and known quirks: [docs/development/local-stack.md](docs/development/local-stack.md).
+Errors are RFC 9457 `application/problem+json` with a stable `code`. Admin and internal APIs are
+never routed by the gateway. API contracts: `contracts/openapi`; event contracts: `contracts/events`.
 
-### Run one service from the IDE or the shell (needs Docker for its database)
+## Measured evidence
 
-```bash
-scripts/init-env.sh                          # writes .env with random local passwords (git-ignored)
-docker compose up -d --wait postgres         # PostgreSQL on 127.0.0.1:5432
-./mvnw -pl services/product-service package -DskipTests
-set -a; . ./.env; set +a                     # export the generated credentials
-java -jar services/product-service/target/product-service-0.1.0-SNAPSHOT.jar
-```
-
-PowerShell: `.\scripts\init-env.ps1`, then
-`Get-Content .env | ForEach-Object { if ($_ -match '^([A-Z_]+)=(.*)$') { Set-Item "env:$($Matches[1])" $Matches[2] } }`
-before `java -jar ...`.
-
-Other useful commands:
-
-| Command | Purpose |
+| | Result (one laptop, synthetic data; not capacity claims) |
 |---|---|
-| `./mvnw test` | Unit tests only; no Docker, database or broker required |
-| `./mvnw -Pintegration verify` | Adds Testcontainers integration tests (needs Docker) |
-| `./mvnw spotless:apply` | Format the code (google-java-format) |
-| `scripts/storage-status.sh` | Disk usage of project-owned paths |
-| `scripts/clean.sh` | Dry run of build-output cleanup; `--yes` to delete |
-| `docker compose down` | Stop the local stack (data kept in the `commerceflow_postgres-data` volume) |
+| Load ladder, 10 to 100 clients | acceptance 37 to 54 orders/s (fixed run); completion CPU-bound in order-service (1 CPU), so backlogs build under sustained load and drain afterwards |
+| Broker frozen 30 s under load | all 6,551 orders confirmed; backlog of 11,035 drained |
+| Outbox claim query, 12,000-message backlog | **33.6 s → 17 ms** after the fix (found by the load test) |
+| Crash drills | services killed and restarted: recovered in about 31 to 39 s after ready (Kafka session timeout), charged once |
+| Product cache hit vs database | p50 1.3 ms vs 3.0 ms, about 3x throughput |
 
-## API examples (catalog)
+![Recovery: outbox backlog and drain around a broker freeze](results/B20261129T171244Z/plots/recovery.png)
 
-```bash
-# Admin routes need an operator token (catalog-admin role) from Keycloak; see docs/architecture/security.md
-curl -i -X POST http://127.0.0.1:8081/api/v1/admin/products -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json'   -d '{"sku":"mug-blue-01","name":"Blue mug","price":{"amountMinor":1299,"currency":"EUR"}}'
-# -> 201 Created, Location: /api/v1/products/<id>, ETag: "0"
+Both SLO objectives are **missed** under sustained load on this hardware, and the report says
+so: [checkout-load.md](docs/benchmarks/checkout-load.md).
 
-# Update requires the current version; a stale one is rejected instead of overwriting
-curl -X PUT http://127.0.0.1:8081/api/v1/admin/products/<id> -H 'If-Match: "0"'   -H 'Content-Type: application/json'   -d '{"name":"Blue mug","price":{"amountMinor":1499,"currency":"EUR"}}'
+## Observability
 
-# List: allowlisted sort fields, bounded page size
-curl 'http://127.0.0.1:8081/api/v1/products?sort=price,desc&size=5&skuPrefix=MUG-'
-```
+One checkout is one trace across all six services (trace context is carried through the outbox).
+Prometheus metrics with bounded labels, five provisioned Grafana dashboards, eight alert rules
+with runbooks.
 
-```powershell
-$body = @{ sku = 'mug-blue-01'; name = 'Blue mug'; price = @{ amountMinor = 1299; currency = 'EUR' } } | ConvertTo-Json
-Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8081/api/v1/admin/products -ContentType 'application/json' -Body $body
-Invoke-RestMethod 'http://127.0.0.1:8081/api/v1/products?sort=price,desc&size=5'
-```
+![Compensated checkout in Jaeger: 61 spans, 6 services](docs/observability/img/jaeger-compensation-trace.png)
 
-Errors are `application/problem+json`, for example
-`{"status":412,"code":"STALE_VERSION","type":"urn:commerceflow:problem:stale-version",...}`.
-Full API: [docs/architecture/catalog-service.md](docs/architecture/catalog-service.md).
+More: [evidence from a real run](docs/observability/evidence.md), [runbooks](docs/observability/runbooks.md).
 
-## Guarantees and limitations (design intent)
+## Tests and CI
 
-These are the design targets. Each is marked VALIDATED in `PROJECT_STATUS.md` only once a test
-demonstrates it.
+481 automated tests, all passing in the release-gate run (2026-11-29):
 
-- No oversell: reserved stock never exceeds stock on hand (guarded SQL updates, DB constraints).
-- At most one simulated capture per order payment operation (provider-side idempotency keys).
-- Duplicate events are no-ops (inbox table keyed by consumer and event id).
-- Confirmed implies captured and stock committed. Unresolved compensation is never shown as success.
-- **Not** claimed: exactly-once delivery, high availability (local Kafka and PostgreSQL are
-  single node), production readiness, PCI or any other compliance. Payments are simulated; no
-  real card data or money is involved.
+| Suite | Tests | What it runs against |
+|---|---|---|
+| Unit, contract and architecture (`./mvnw verify`) | 292 | domain rules, event schemas in both directions, ArchUnit layering |
+| Integration (`./mvnw -Pintegration verify`) | 170 | real PostgreSQL, Kafka and Redis in Testcontainers |
+| End to end | 19 | all six services as real processes: 9 checkout scenarios, 7 failure drills (kills, freezes), 3 against the real Keycloak |
+
+SpotBugs (effort Max) and Spotless fail the build. Every suite and command is listed in
+[PROJECT_STATUS.md](PROJECT_STATUS.md).
+
+CI is Jenkins only (no GitHub Actions): [Jenkinsfile](Jenkinsfile), [docs/ci/jenkins.md](docs/ci/jenkins.md).
+The pipeline has not run on a Jenkins controller; `scripts/ci-local.sh` runs the same gates
+locally (secret scan, formatting, tests, SpotBugs, SBOM, integration, end-to-end, Trivy scans of
+jars and images, Helm validation), and its latest result is recorded there.
+
+## Security
+
+Every service validates JWTs itself (issuer, audience, signature, expiry) and enforces roles and
+ownership; the gateway adds an early check, rate limits, size limits and request ids. Forged,
+expired and misaddressed tokens are rejected by all six processes in the end-to-end suite.
+Containers run as non-root with read-only file systems; secrets are generated locally and never
+committed. See [security](docs/architecture/security.md) and [SECURITY.md](SECURITY.md).
+
+## Deployment profiles
+
+| Profile | What | Validated |
+|---|---|---|
+| `./mvnw verify` | unit, contract and architecture tests | yes |
+| Compose `core` / `demo` | business services; plus gateway and notifications | yes (demo run, about 2.6 GiB) |
+| `compose.observe.yaml` | Prometheus, Grafana, Jaeger | yes |
+| Helm chart | six services, probes, NetworkPolicies, optional HPA, PDB, ingress | lint and schema (kubeconform); deployed on kind (Kubernetes 1.34.11), demo order CONFIRMED. NetworkPolicy enforcement **blocked** on this machine ([details](docs/deployment/kubernetes.md)) |
+
+## Design decisions
+
+[ADRs](docs/adr/): Java and Spring versions; independent services with owned databases; money in
+minor units; stock locking; idempotency contract; at-least-once Kafka with idempotent effects;
+the shared messaging library; the orchestrated saga and why not 2PC; OIDC everywhere; bounded
+resources; Redis failure modes; trace context through the outbox; Jenkins-only CI.
+
+## Documentation
+
+- [Architecture overview](docs/architecture/overview.md), per-service docs, [checkout saga](docs/architecture/checkout-saga.md), [messaging](docs/architecture/messaging.md), [resilience](docs/architecture/resilience.md), [caching](docs/architecture/caching.md), [gateway](docs/architecture/gateway.md), [security](docs/architecture/security.md)
+- [Tutorials](docs/tutorials.md): add a filter, add a state, evolve an event, debug a stuck order, roll back safely
+- [Interview guide](docs/interview-guide.md): trade-offs, invariants, rejected alternatives
+- [Runbooks](docs/observability/runbooks.md), [DLQ redrive](docs/operations/dlq-redrive.md), [Kubernetes](docs/deployment/kubernetes.md)
+- [Project status](PROJECT_STATUS.md), [changelog](CHANGELOG.md), [contributing](CONTRIBUTING.md)
 
 ## Repository layout
 
 ```text
-services/product-service   catalog service
-services/inventory-service stock and reservations
-services/order-service     orders and idempotent checkout API
-services/payment-service   simulated payments, ledger and reconciliation
-services/notification-worker order-outcome notifications to a local fake sink
-services/api-gateway       public entrypoint: allowlisted routes, edge token check, request ids
-tools/dlq-redrive          operator CLI: inspect and redrive dead letters (dry run, audit)
-libs/messaging             outbox relay, inbox, DLQ wiring (mechanism only, ADR 0007)
-libs/security              resource-server baseline: Keycloak roles, stateless (ADR 0009)
-integration-tests          end-to-end suite launching the service jars (needs Docker)
-contracts/events           message envelope, payload records, JSON Schemas, codec
-contracts/examples         one example message per type (validated by tests)
-contracts/openapi          committed OpenAPI documents, checked by contract tests
-deployment/compose         PostgreSQL and Kafka bootstrap for the Compose stack (compose.yaml at the root)
-config/spotbugs            static-analysis exclusions (each one justified)
-scripts/                   doctor, storage status, JDK bootstrap, guarded cleanup
-docs/                      architecture, ADRs, development plan, CI
-Jenkinsfile                CI pipeline (Jenkins only)
+services/            product, inventory, order, payment, notification-worker, api-gateway
+libs/                messaging (outbox, inbox, DLQ), security (resource-server baseline)
+contracts/           event envelope and schemas, OpenAPI documents, examples
+integration-tests/   end-to-end suite and failure drills (real processes and containers)
+tools/dlq-redrive/   operator CLI for dead letters (dry run, audit)
+benchmarks/          k6 workloads and the orchestrator; results/ holds recorded runs
+deployment/          Compose bootstrap, Dockerfile, Helm chart, kind setup, observability config
+docs/                architecture, ADRs, tutorials, runbooks, evidence
+scripts/             init-env, demo, build-images, observe, reset, ci-local, doctor
 ```
-
-## Documentation
-
-- [Project status](PROJECT_STATUS.md): what is implemented, validated or blocked, with evidence
-- [Implementation plan](docs/development/IMPLEMENTATION_PLAN.md) and [next steps](docs/development/NEXT_STEPS.md)
-- [Architecture overview](docs/architecture/overview.md), [catalog service](docs/architecture/catalog-service.md), [inventory service](docs/architecture/inventory-service.md), [order service](docs/architecture/order-service.md), [payments](docs/architecture/payment-service.md), [checkout saga](docs/architecture/checkout-saga.md), [notifications](docs/architecture/notification-worker.md), [security](docs/architecture/security.md), [gateway](docs/architecture/gateway.md), [caching](docs/architecture/caching.md), [resilience](docs/architecture/resilience.md), [observability](docs/observability/README.md), [failure drills](docs/reliability/failure-drills.md), [DLQ redrive](docs/operations/dlq-redrive.md), [load studies](docs/benchmarks/checkout-load.md), [messaging](docs/architecture/messaging.md) and [dependency matrix](docs/architecture/dependency-matrix.md)
-- [Architecture decision records](docs/adr/)
-- [Jenkins CI](docs/ci/jenkins.md)
-- [Contributing](CONTRIBUTING.md) and [security policy](SECURITY.md)
 
 ## License
 
-[MIT](LICENSE). Repository: https://github.com/M-amir1998/CommerceFlow
+[MIT](LICENSE). Repository: https://github.com/M-amir1998/CommerceFlow. This is a learning and
+portfolio project; contributions and questions are welcome (see CONTRIBUTING.md).

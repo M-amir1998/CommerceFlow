@@ -14,7 +14,7 @@ missing data. Redriving a message whose cause is still there sends it straight b
 
 ```bash
 ./mvnw -q -pl tools/dlq-redrive -am package -DskipTests
-TOOL=tools/dlq-redrive/target/dlq-redrive-0.1.0-SNAPSHOT.jar
+TOOL=tools/dlq-redrive/target/dlq-redrive-0.1.0.jar
 
 # 1. Look (metadata only: key, event id and type, original topic, exception class, size)
 java -jar $TOOL list --bootstrap 127.0.0.1:9092 --topic inventory.commands.dlq
