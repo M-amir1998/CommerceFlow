@@ -52,6 +52,8 @@ public abstract class PostgresIntegrationTest {
 
   /** Empties all tables (children first) and resets the clock. Call from {@code @BeforeEach}. */
   protected void resetDatabase() {
+    jdbc.sql("DELETE FROM outbox_message").update();
+    jdbc.sql("DELETE FROM inbox_message").update();
     jdbc.sql("DELETE FROM stock_movement").update();
     jdbc.sql("DELETE FROM reservation_line").update();
     jdbc.sql("DELETE FROM reservation").update();

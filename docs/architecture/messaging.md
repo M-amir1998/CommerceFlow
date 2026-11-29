@@ -4,9 +4,10 @@ Semantics: [ADR 0006](../adr/0006-kafka-at-least-once-with-idempotent-effects.md
 [`contracts/events`](../../contracts/events) (records, codec, JSON Schemas) and
 [`contracts/examples`](../../contracts/examples) (one example envelope per message type).
 
-> Status: contracts, the local broker and the **transactional outbox relay** are implemented.
-> The order service publishes `OrderPlaced`. Consumers with an inbox and DLQ follow in the next
-> commit (milestone 6, part 2).
+> Status (milestone 6): contracts, the local broker, the transactional outbox relay and idempotent
+> consumers with an inbox and DLQ are implemented. The order service publishes `OrderPlaced`, and
+> inventory consumes `inventory.commands` and replies on `inventory.events`. The saga that sends
+> those commands comes in milestone 8.
 
 ## Topics
 
@@ -121,6 +122,50 @@ Metrics: `outbox.pending`, `outbox.failed` (alert when > 0), `outbox.oldest.pend
 bounded batches; unpublished rows are never deleted. Producer settings: `acks=all`,
 `enable.idempotence=true`, `max.block.ms=5000`, `delivery.timeout.ms=15000`. The lease (60 s)
 exceeds the send timeout (20 s), which exceeds the delivery timeout.
+
+## Idempotent consumers (inbox) and dead letters
+
+```mermaid
+sequenceDiagram
+  participant K as Kafka (inventory.commands)
+  participant L as InventoryCommandListener
+  participant H as InventoryCommandHandler
+  participant DB as inventory DB
+  K->>L: record (envelope bytes)
+  L->>L: decode (poison -> DLQ, no retry)
+  L->>H: handle(envelope)
+  H->>DB: BEGIN
+  H->>DB: INSERT inbox_message (consumer, event_id) ON CONFLICT DO NOTHING
+  alt duplicate
+    H->>DB: COMMIT (nothing else)
+  else first delivery
+    H->>DB: business command (idempotent by order id)
+    H->>DB: INSERT outbox_message (reply fact, causation = event id)
+    H->>DB: COMMIT
+  end
+  L->>K: acknowledge offset (only after the commit)
+```
+
+| Failure | Handling | Test |
+|---|---|---|
+| Same record delivered twice | inbox primary key: second delivery is a no-op | `InventoryMessagingIT.duplicateRecordsHaveOneEffect` |
+| Crash after the DB commit, before the offset commit | redelivery; inbox absorbs it; effect and reply exist once | `redeliveryAfterCommitBeforeAckIsAbsorbedByTheInbox` (test-only fault hook) |
+| Saga re-sends a command with a new event id | business idempotency by order id: stored answer, no second hold | `InventoryCommandHandlerIT.resentCommandWithANewEventIdGetsTheSameAnswerWithoutASecondHold` |
+| Command arrives late (deadline passed) or has invalid data | answered with `InventoryReservationRejected` (`DEADLINE_PASSED`, `INVALID_REQUEST`); never dead-lettered, so the saga always hears back | `lateAndInvalidCommandsAreAnsweredWithRejectionsNotDeadLettered` |
+| Poison (malformed, unknown type, newer version, a fact on a command topic) | no retry; `<topic>.dlq` with original topic, partition, offset and exception class headers (no stack trace); publish waits for the broker ack; the consumer continues | `poisonMessagesGoToTheDeadLetterTopicWithSafeDiagnostics`, `factsOnTheCommandTopicArePoison` |
+| Database unavailable | retried every 5 s **indefinitely** (partition waits); healthy commands are never dead-lettered because PostgreSQL was down | `FailureClassificationTest` (classification only; a live database-outage drill is planned for milestone 13) |
+| Other unexpected errors | 3 quick retries (200 ms to 2 s), then DLQ | `FailureClassificationTest` |
+
+Offsets: `enable-auto-commit=false`, `ack-mode=manual_immediate`, one listener thread per
+service, `isolation-level=read_committed`. Inbox rows are kept 7 days. After that, commands stay
+idempotent through their business key, but a raw redelivery older than 7 days would no longer
+be recognized by the inbox.
+
+**DLQ redrive** is an operator action, not automatic replay. Inspect the record and its
+`kafka_dlt-*` headers, fix the cause (for example, deploy a consumer that understands a new
+version), then re-publish the original bytes to the source topic. The inbox makes an accidental
+double redrive harmless. An audited redrive tool is planned with the operations work in
+milestone 13.
 
 ## Local broker
 

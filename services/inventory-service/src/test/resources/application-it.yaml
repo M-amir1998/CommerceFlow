@@ -6,7 +6,11 @@ spring:
       maximum-pool-size: 10
 
 commerceflow:
+  outbox:
+    relay-enabled: false
   inventory:
+    # No broker in most ITs; InventoryMessagingIT enables the consumer explicitly.
+    consumer-enabled: false
     expiry:
       # Tests call the expiry worker directly with a controllable clock.
       enabled: false

@@ -8,6 +8,10 @@ All notable changes are documented here. The format follows
 
 ### Added
 
+- Idempotent Kafka consumers: inbox table and `InboxStore`, a shared error handler (poison
+  straight to `<topic>.dlq` without stack traces, database outages retried indefinitely, others
+  retried 3 times), and an inventory command listener that runs the inbox insert, the business
+  command and the reply outbox row in one transaction and acknowledges only after commit.
 - Transactional outbox relay (`libs/messaging`, ADR 0007): `SKIP LOCKED` claims with leases,
   per-aggregate ordering via a `seq` column, unlimited capped-backoff retries for broker
   outages, FAILED only for non-retryable errors, backlog gauges, and retention cleanup. The

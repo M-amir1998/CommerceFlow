@@ -17,6 +17,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.kafka.listener.CommonErrorHandler;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -44,6 +45,20 @@ public class MessagingConfiguration {
   @Bean
   OutboxStore outboxStore(JdbcClient jdbc) {
     return new OutboxStore(jdbc);
+  }
+
+  @Bean
+  InboxStore inboxStore(JdbcClient jdbc) {
+    return new InboxStore(jdbc);
+  }
+
+  /**
+   * Picked up by Spring Boot's listener container factory for every {@code @KafkaListener}: poison
+   * messages to the DLQ, database outages retried indefinitely, other errors retried briefly.
+   */
+  @Bean
+  CommonErrorHandler kafkaConsumerErrorHandler(KafkaTemplate<String, byte[]> kafka) {
+    return ConsumerErrorHandling.deadLetteringErrorHandler(kafka);
   }
 
   @Bean
@@ -93,18 +108,24 @@ public class MessagingConfiguration {
     private final OutboxBacklogGauges gauges;
     private final OutboxProperties properties;
     private final Clock clock;
+    private final InboxStore inbox;
+    private final Duration inboxRetention;
 
     RelayScheduling(
         OutboxRelay relay,
         OutboxStore store,
         OutboxBacklogGauges gauges,
         OutboxProperties properties,
-        Clock clock) {
+        Clock clock,
+        InboxStore inbox,
+        @Value("${commerceflow.inbox.retention:P7D}") Duration inboxRetention) {
       this.relay = relay;
       this.store = store;
       this.gauges = gauges;
       this.properties = properties;
       this.clock = clock;
+      this.inbox = inbox;
+      this.inboxRetention = inboxRetention;
     }
 
     /** Drains full batches back to back (bounded), then waits {@code poll-interval}. */

@@ -72,17 +72,33 @@ public class InventoryService {
 
   public ReservationResult reserve(ReservationRequest request) {
     Instant now = now();
-    if (!request.expiresAt().isAfter(now)) {
-      throw new InvalidDeadlineException("expiresAt must be in the future");
-    }
-    if (request.expiresAt().isAfter(now.plus(properties.maxReservationTtl()))) {
-      throw new InvalidDeadlineException(
-          "expiresAt must be at most " + properties.maxReservationTtl() + " from now");
+    Optional<String> deadlineProblem = deadlineProblem(request.expiresAt(), now);
+    if (deadlineProblem.isPresent()) {
+      throw new InvalidDeadlineException(deadlineProblem.get());
     }
     return retry.run("reserve", () -> tx.execute(status -> reserveInTransaction(request, now)));
   }
 
-  private ReservationResult reserveInTransaction(ReservationRequest request, Instant now) {
+  /**
+   * Why a deadline is unacceptable, if it is: in the past, or further away than the maximum TTL. A
+   * past deadline stays past, so a command rejected for it gets the same answer on every retry.
+   */
+  Optional<String> deadlineProblem(Instant expiresAt, Instant now) {
+    if (!expiresAt.isAfter(now)) {
+      return Optional.of("expiresAt must be in the future");
+    }
+    if (expiresAt.isAfter(now.plus(properties.maxReservationTtl()))) {
+      return Optional.of(
+          "expiresAt must be at most " + properties.maxReservationTtl() + " from now");
+    }
+    return Optional.empty();
+  }
+
+  /**
+   * Reserve body without retry or transaction handling. Callers must run it inside a transaction
+   * (the message handler combines it with the inbox insert and the reply outbox row).
+   */
+  ReservationResult reserveInTransaction(ReservationRequest request, Instant now) {
     UUID id = ids.newId();
     if (!repository.insertReservationIfAbsent(id, request.orderId(), request.expiresAt(), now)) {
       Reservation existing =
@@ -158,27 +174,24 @@ public class InventoryService {
    */
   public ReservationResult commit(UUID orderId) {
     Instant now = now();
-    return retry.run(
-        "commit",
-        () ->
-            tx.execute(
-                status -> {
-                  Optional<Reservation> locked = repository.lockReservation(orderId);
-                  if (locked.isEmpty()) {
-                    return ReservationResult.notFound();
-                  }
-                  Reservation r = locked.get();
-                  return switch (ReservationTransitions.onCommit(
-                      r.state(), r.deadlinePassed(now))) {
-                    case APPLY -> {
-                      moveStock(r, MovementKind.COMMIT, -1, -1, now);
-                      yield changed(r, ReservationState.COMMITTED, Outcome.COMMITTED, now);
-                    }
-                    case EXPIRE -> expireLocked(r, now);
-                    case NO_OP -> replayOf(r);
-                    case REFUSE -> new ReservationResult(Outcome.NOT_ALLOWED, r, false);
-                  };
-                }));
+    return retry.run("commit", () -> tx.execute(status -> commitInTransaction(orderId, now)));
+  }
+
+  ReservationResult commitInTransaction(UUID orderId, Instant now) {
+    Optional<Reservation> locked = repository.lockReservation(orderId);
+    if (locked.isEmpty()) {
+      return ReservationResult.notFound();
+    }
+    Reservation r = locked.get();
+    return switch (ReservationTransitions.onCommit(r.state(), r.deadlinePassed(now))) {
+      case APPLY -> {
+        moveStock(r, MovementKind.COMMIT, -1, -1, now);
+        yield changed(r, ReservationState.COMMITTED, Outcome.COMMITTED, now);
+      }
+      case EXPIRE -> expireLocked(r, now);
+      case NO_OP -> replayOf(r);
+      case REFUSE -> new ReservationResult(Outcome.NOT_ALLOWED, r, false);
+    };
   }
 
   /**
@@ -187,30 +200,28 @@ public class InventoryService {
    */
   public ReservationResult release(UUID orderId) {
     Instant now = now();
-    return retry.run(
-        "release",
-        () ->
-            tx.execute(
-                status -> {
-                  Optional<Reservation> locked = repository.lockReservation(orderId);
-                  if (locked.isEmpty()) {
-                    if (repository.insertTombstoneIfAbsent(ids.newId(), orderId, now)) {
-                      Reservation tombstone = repository.lockReservation(orderId).orElseThrow();
-                      return new ReservationResult(Outcome.RELEASED, tombstone, false);
-                    }
-                    // A concurrent reserve won the insert; continue with its row.
-                    locked = repository.lockReservation(orderId);
-                  }
-                  Reservation r = locked.orElseThrow();
-                  return switch (ReservationTransitions.onRelease(r.state())) {
-                    case APPLY -> {
-                      moveStock(r, MovementKind.RELEASE, 0, -1, now);
-                      yield changed(r, ReservationState.RELEASED, Outcome.RELEASED, now);
-                    }
-                    case NO_OP -> replayOf(r);
-                    case REFUSE, EXPIRE -> new ReservationResult(Outcome.NOT_ALLOWED, r, false);
-                  };
-                }));
+    return retry.run("release", () -> tx.execute(status -> releaseInTransaction(orderId, now)));
+  }
+
+  ReservationResult releaseInTransaction(UUID orderId, Instant now) {
+    Optional<Reservation> locked = repository.lockReservation(orderId);
+    if (locked.isEmpty()) {
+      if (repository.insertTombstoneIfAbsent(ids.newId(), orderId, now)) {
+        Reservation tombstone = repository.lockReservation(orderId).orElseThrow();
+        return new ReservationResult(Outcome.RELEASED, tombstone, false);
+      }
+      // A concurrent reserve won the insert; continue with its row.
+      locked = repository.lockReservation(orderId);
+    }
+    Reservation r = locked.orElseThrow();
+    return switch (ReservationTransitions.onRelease(r.state())) {
+      case APPLY -> {
+        moveStock(r, MovementKind.RELEASE, 0, -1, now);
+        yield changed(r, ReservationState.RELEASED, Outcome.RELEASED, now);
+      }
+      case NO_OP -> replayOf(r);
+      case REFUSE, EXPIRE -> new ReservationResult(Outcome.NOT_ALLOWED, r, false);
+    };
   }
 
   /**
@@ -219,25 +230,23 @@ public class InventoryService {
    */
   public ReservationResult reverse(UUID orderId) {
     Instant now = now();
-    return retry.run(
-        "reverse",
-        () ->
-            tx.execute(
-                status -> {
-                  Optional<Reservation> locked = repository.lockReservation(orderId);
-                  if (locked.isEmpty()) {
-                    return ReservationResult.notFound();
-                  }
-                  Reservation r = locked.get();
-                  return switch (ReservationTransitions.onReverse(r.state())) {
-                    case APPLY -> {
-                      moveStock(r, MovementKind.REVERSE, 1, 0, now);
-                      yield changed(r, ReservationState.REVERSED, Outcome.REVERSED, now);
-                    }
-                    case NO_OP -> replayOf(r);
-                    case REFUSE, EXPIRE -> new ReservationResult(Outcome.NOT_ALLOWED, r, false);
-                  };
-                }));
+    return retry.run("reverse", () -> tx.execute(status -> reverseInTransaction(orderId, now)));
+  }
+
+  ReservationResult reverseInTransaction(UUID orderId, Instant now) {
+    Optional<Reservation> locked = repository.lockReservation(orderId);
+    if (locked.isEmpty()) {
+      return ReservationResult.notFound();
+    }
+    Reservation r = locked.get();
+    return switch (ReservationTransitions.onReverse(r.state())) {
+      case APPLY -> {
+        moveStock(r, MovementKind.REVERSE, 1, 0, now);
+        yield changed(r, ReservationState.REVERSED, Outcome.REVERSED, now);
+      }
+      case NO_OP -> replayOf(r);
+      case REFUSE, EXPIRE -> new ReservationResult(Outcome.NOT_ALLOWED, r, false);
+    };
   }
 
   /**

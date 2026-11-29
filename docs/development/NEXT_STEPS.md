@@ -4,24 +4,26 @@ Updated at the end of every milestone. Start a new session by reading this file 
 `PROJECT_STATUS.md`, then run `git status`, `git log --oneline -5` and `git fetch` to compare
 with `origin/main`.
 
-## Immediately next: milestone 6 part 2 (inbox consumers and DLQ)
+## Immediately next: milestone 7 (simulated payment service)
 
-Part 1 (outbox relay) is done. Next:
-
-1. libs/messaging: `InboxStore.firstDelivery(consumer, eventId, now)`, using `INSERT ... ON
-   CONFLICT DO NOTHING` in the caller's transaction. Add a consumer error handler: a bounded
-   backoff (well under `max.poll.interval.ms`) that never retries `PoisonMessageException`;
-   `DeadLetterPublishingRecoverer` to `<topic>.dlq` with partition -1, waiting for the send
-   result, without the stack-trace header. Decide database-outage behaviour (do not dead-letter
-   healthy commands: use longer backoff, then stop or pause).
-2. inventory-service: V2 migration (outbox_message with seq, inbox_message), a Kafka listener on
-   `inventory.commands` with manual ack after commit, and an application-level command handler
-   that owns one retry plus one transaction around inbox, business change and reply outbox row.
-   Expose the in-transaction bodies of `InventoryService`. Late commands (past deadline,
-   validation) are answered with a rejection fact, never dead-lettered.
-3. Tests: duplicate delivery (same event id) gives one effect; redelivery after a commit
-   before the ack (fault hook) gives no double effect; a poison message reaches the DLQ; a reply
-   fact is published.
+1. New `services/payment-service` with a `payments` database: add it to the init script,
+   `.env.example` and compose.yaml, then run `scripts/provision-databases.sh`.
+2. Simulated provider as a separate component with its own durable table (the provider ledger),
+   keyed by `operationId` (provider-side idempotency) and offering query-by-key. Scenarios are
+   chosen by amount or SKU marker: success, decline, transient failure, delay, ambiguous timeout
+   (effect applied, response lost).
+3. Payment service: `payment_operation` (intent persisted before the provider call, with a lease),
+   the provider call outside any transaction, then the result plus an outbox fact in one
+   transaction. An append-only `payment_ledger`. Guards: capture <= authorized, refund <=
+   captured, one successful capture per operation.
+4. Reconciliation: for UNKNOWN or leased-but-crashed operations, query the provider by the same
+   operationId before anything else. If still unknown, publish `PaymentOutcomeUnknown` and leave
+   the order to manual review.
+5. Kafka consumer for `payment.commands` (inbox, same pattern as inventory) and replies on
+   `payment.events`.
+6. Tests: a crash after the provider side effect before local recording (reconcile gives one
+   capture), a duplicate capture command, a decline, a timeout, a double refund, an unauthorized
+   capture, a late response, retry exhaustion.
 
 ## Known follow-ups
 

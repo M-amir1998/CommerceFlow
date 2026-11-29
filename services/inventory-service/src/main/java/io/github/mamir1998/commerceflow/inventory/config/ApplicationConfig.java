@@ -2,6 +2,7 @@ package io.github.mamir1998.commerceflow.inventory.config;
 
 import io.github.mamir1998.commerceflow.inventory.application.IdGenerator;
 import io.github.mamir1998.commerceflow.inventory.application.InventoryProperties;
+import io.github.mamir1998.commerceflow.messaging.MessagingConfiguration;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.info.Info;
 import io.swagger.v3.oas.models.info.License;
@@ -12,11 +13,13 @@ import java.util.UUID;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Import;
 
 /**
  * Wiring for infrastructure-free collaborators. Tests replace the clock with a controllable one.
  */
 @Configuration(proxyBeanMethods = false)
+@Import(MessagingConfiguration.class)
 @EnableConfigurationProperties(InventoryProperties.class)
 class ApplicationConfig {
 
