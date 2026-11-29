@@ -43,6 +43,7 @@ flowchart LR
 | Upstream connect timeout | `GATEWAY_CONNECT_TIMEOUT_MS`, default 2000 |
 | Upstream connection pool | FIXED, `GATEWAY_UPSTREAM_MAX_CONNECTIONS` (default 200), 2 s acquire timeout |
 | Upstream response timeout | `GATEWAY_RESPONSE_TIMEOUT`, default `10s` |
+| Name resolution | JVM resolver (30 s cache) for upstreams and JWKS, not Reactor Netty's TTL-based cache; a recreated container is reachable again within about 30 s (`DnsConfig`) |
 | Sessions | none (stateless security context, no request cache, no form, basic or logout endpoints) |
 | Actuator | only `health` is exposed, with no details |
 

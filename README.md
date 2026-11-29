@@ -4,7 +4,7 @@ Event-driven e-commerce microservices platform built with Java 21 and Spring Boo
 learning and portfolio project: the goal is a backend whose transactional correctness, failure
 handling and engineering trade-offs can be explained, reproduced and tested independently.
 
-> **Status: early development (milestone 11 of 16).** Catalog, inventory, order and a simulated
+> **Status: early development (milestone 12 of 16).** Catalog, inventory, order and a simulated
 > payment service run on PostgreSQL. A transactional outbox, idempotent Kafka consumers and DLQs
 > connect them. The checkout saga (reserve, authorize, commit stock, capture, confirm, with
 > compensation and manual review) runs **end to end across the real services**: an automated suite
@@ -12,8 +12,8 @@ handling and engineering trade-offs can be explained, reproduced and tested inde
 > worker records each outcome to a local fake sink. Every HTTP service validates Keycloak tokens
 > itself (tested against the real Keycloak image), and a thin API gateway is the only public
 > entrypoint (route allowlist, edge token check, request ids, Redis-backed rate limits). Product
-> reads are cached in Redis with bounded staleness. Still to come: the full
-> Compose stack, observability and benchmarks. [PROJECT_STATUS.md](PROJECT_STATUS.md) lists what is
+> reads are cached in Redis with bounded staleness. The whole platform runs in Docker Compose with one
+> command (`scripts/demo.sh`). Still to come: observability, failure drills, load tests and Kubernetes. [PROJECT_STATUS.md](PROJECT_STATUS.md) lists what is
 > VALIDATED and with which evidence. No benchmarks have been run.
 
 ## The problem
@@ -93,7 +93,19 @@ $env:JAVA_HOME = (& .\scripts\bootstrap-jdk.ps1 -PrintHome)
 .\mvnw.cmd verify
 ```
 
-### Run the catalog service locally (needs Docker)
+### Run the whole platform (needs Docker, about 3 GiB of RAM)
+
+```bash
+scripts/init-env.sh                 # .env with generated local secrets (git-ignored, never printed)
+scripts/build-images.sh             # jars on the host, then six service images
+scripts/demo.sh                     # starts the stack, places an order through the gateway, shows the result
+docker compose --profile demo down  # stop (data kept); scripts/reset.sh lists what a reset would delete
+```
+
+PowerShell: `scripts\init-env.ps1`, `scripts\build-images.ps1`, `scripts\demo.ps1`. Details,
+profiles, the measured memory and known quirks: [docs/development/local-stack.md](docs/development/local-stack.md).
+
+### Run one service from the IDE or the shell (needs Docker for its database)
 
 ```bash
 scripts/init-env.sh                          # writes .env with random local passwords (git-ignored)
@@ -121,8 +133,8 @@ Other useful commands:
 ## API examples (catalog)
 
 ```bash
-# Create (admin routes are unauthenticated until milestone 9; the service binds to loopback)
-curl -i -X POST http://127.0.0.1:8081/api/v1/admin/products   -H 'Content-Type: application/json'   -d '{"sku":"mug-blue-01","name":"Blue mug","price":{"amountMinor":1299,"currency":"EUR"}}'
+# Admin routes need an operator token (catalog-admin role) from Keycloak; see docs/architecture/security.md
+curl -i -X POST http://127.0.0.1:8081/api/v1/admin/products -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json'   -d '{"sku":"mug-blue-01","name":"Blue mug","price":{"amountMinor":1299,"currency":"EUR"}}'
 # -> 201 Created, Location: /api/v1/products/<id>, ETag: "0"
 
 # Update requires the current version; a stale one is rejected instead of overwriting

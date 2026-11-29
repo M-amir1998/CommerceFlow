@@ -8,7 +8,7 @@ working, with evidence), **BLOCKED** (cannot run; prerequisite named), **PLANNED
 | Repository | https://github.com/M-amir1998/CommerceFlow |
 | Version | 0.1.0-SNAPSHOT (no release tagged) |
 | Branch | `main` |
-| Current milestone | 11 (Compose stack and profiles) next; milestone 10 complete |
+| Current milestone | 12 (observability) next; milestone 11 complete |
 | Last verified remote SHA | see the Git verification log below |
 | Tested OS | Windows 11 Pro 10.0.26300, Git Bash and Windows PowerShell 5.1 |
 | Hardware | 12 logical CPUs, 15.6 GiB RAM, about 70 GiB free disk |
@@ -30,7 +30,7 @@ working, with evidence), **BLOCKED** (cannot run; prerequisite named), **PLANNED
 | 8 | Saga orchestration | VALIDATED (local) | In-service: 16 unit + 15 integration tests. **Cross-service:** `CheckoutEndToEndIT` 7/7 with 4 service processes, real Kafka and PostgreSQL and a test-only token issuer (60 s) |
 | 9 | Notifications, auth, gateway | VALIDATED (local) | Part 1 VALIDATED: notification-worker 10 unit + 8 integration tests; end to end, confirmed, failed and review orders each produce one SENT notification. Part 2 VALIDATED: per-service security ITs, forged-token end-to-end scenario, `KeycloakRealmIT` on the real Keycloak 26.8.2 image. Part 3 VALIDATED: `GatewayIT` (7) and a checkout driven only through the gateway in `CheckoutEndToEndIT` (9/9, 6 processes) |
 | 10 | Redis and resilience | VALIDATED (local) | Product cache-aside: `ProductCacheIT` (5) on real Redis 8.12 and PostgreSQL, including a stale read after a refused eviction. Gateway rate limiting: `RateLimitIT` (5), with two replicas sharing one bucket and fail-closed order writes. Catalog circuit breaker and bulkhead: `ResilientCatalogPortTest` (3). Explicit Tomcat and gateway pool bounds. Measured cache vs database: hit p50 1.3 ms vs 3.0 ms, about 3x throughput (2 runs, `docs/benchmarks/cache-latency.md`). End to end 12/12 with Redis |
-| 11 | Compose and profiles | PLANNED | |
+| 11 | Compose and profiles | VALIDATED (local) | Six non-root images from one Dockerfile; `demo` profile: 10 containers healthy in about 2 min, about 2.6 GiB in use; `scripts/demo` places an order through the gateway with real Keycloak tokens to CONFIRMED (stock, ledger, notification checked). The real stack exposed a gateway DNS-cache defect, which is fixed, with a regression test and a recreate drill (recovered 2 s after healthy). `core` profile: configuration only. PowerShell scripts: parse-checked; `demo.ps1` run once (see `docs/development/local-stack.md`) |
 | 12 | Observability | PLANNED | |
 | 13 | Failure drills and acceptance | PLANNED | |
 | 14 | Benchmarks | PLANNED | |
@@ -83,7 +83,8 @@ working, with evidence), **BLOCKED** (cannot run; prerequisite named), **PLANNED
 | Redis | PLANNED | |
 | Integration tests (Testcontainers) | VALIDATED | Docker Desktop started 2026-11-28; 14 ITs pass |
 | Jenkins pipeline | IMPLEMENTED, not executed | No Jenkins controller available. Local equivalents ran (see below). |
-| Compose, Helm, images | PLANNED | |
+| Compose stack and images | VALIDATED (local) | `docs/development/local-stack.md` |
+| Helm | PLANNED | milestone 15 |
 | Security scans, SBOM | PLANNED | |
 | Benchmarks | PARTIAL | Catalog SQL index study (`docs/benchmarks/catalog-query-plans.md`) and cache vs database latency (`docs/benchmarks/cache-latency.md`). No load tests through the gateway yet (milestone 14). |
 
@@ -105,7 +106,7 @@ working, with evidence), **BLOCKED** (cannot run; prerequisite named), **PLANNED
 | Integration, Testcontainers PostgreSQL and Kafka (payment-service) | 17 | 0 | 0 | `./mvnw -Pintegration -pl services/payment-service verify` |
 | Unit (notification-worker) | 10 | 0 | 0 | `./mvnw -pl services/notification-worker test` |
 | Integration, Testcontainers PostgreSQL and Kafka (notification-worker) | 8 | 0 | 0 | `./mvnw -Pintegration -pl services/notification-worker verify` |
-| Integration, WireMock upstream and issuer, real Redis (api-gateway) | 12 | 0 | 0 | `./mvnw -Pintegration -pl services/api-gateway verify` |
+| Integration, WireMock upstream and issuer, real Redis (api-gateway) | 13 | 0 | 0 | `./mvnw -Pintegration -pl services/api-gateway verify` |
 | End to end, 5 service processes and the gateway plus PostgreSQL, Kafka, Redis and a test issuer (integration-tests) | 9 | 0 | 0 | `./mvnw -Pintegration verify` |
 | Real Keycloak 26.8.2 with the realm import, plus product-service (integration-tests) | 3 | 0 | 0 | `./mvnw -Pintegration verify` | `./mvnw -Pintegration -pl services/order-service verify` |
 
@@ -193,7 +194,8 @@ branches (104/131). Reported but not gated until a baseline exists across busine
 | 9b | `26b96cd` feat(security): enforce OIDC and resource ownership | yes | yes | `26b96cd` = `origin/main` |
 | 9c | `71fe102` feat(gateway): add secured API entrypoint | yes | yes | `71fe102` = `origin/main` |
 | 10a | `1c053cf` feat(catalog): add bounded Redis read cache | yes | yes | `1c053cf` = `origin/main` |
-| 10b | see `git log` (subject `feat(resilience): add bounded caching and rate limiting`) | pending | pending | pending |
+| 10b | `07e858f` feat(resilience): add bounded caching and rate limiting | yes | yes | `07e858f` = `origin/main` |
+| 11 | see `git log` (subject `feat(deployment): add reproducible resource-bounded local stack`) | pending | pending | pending |
 
 ## Blockers
 

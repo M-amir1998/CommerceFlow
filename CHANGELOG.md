@@ -8,6 +8,15 @@ All notable changes are documented here. The format follows
 
 ### Added
 
+- Full local stack in Compose: one Dockerfile for the six services (Temurin 21 JRE on Alpine,
+  pinned digest, Spring Boot layers, uid 10001, container-aware heap), read-only containers with
+  all capabilities dropped, memory and CPU limits, health-checked startup ordering (topics before
+  services, services before the gateway), profiles `core` and `demo`, and loopback-only ports.
+- `scripts/build-images`, `scripts/demo` (Bash and PowerShell; logic in `scripts/demo/Demo.java`):
+  real Keycloak tokens without printing them, fixtures, an order through the gateway, polling to
+  a terminal state, then stock, ledger and notifications. `scripts/reset`: a dry run by default,
+  limited to this Compose project's volumes.
+
 - Gateway rate limiting: Redis token buckets updated atomically by a Lua script on the Redis
   clock, so all replicas share one limit. Order writes are limited per token subject and fail
   closed (503) without Redis. Order and catalog reads fail open, and every decision is counted.
@@ -118,3 +127,10 @@ All notable changes are documented here. The format follows
   ArchUnit tests.
 - Helper scripts: `doctor`, `storage-status`, `bootstrap-jdk`, guarded `clean` (dry run by default).
 - Lean `Jenkinsfile`, ADRs 0001-0003, dependency matrix, project status and implementation plan.
+
+### Fixed
+
+- The gateway resolved hostnames with Reactor Netty's DNS cache, which keeps Docker DNS answers
+  for up to 600 s. After Keycloak or a service container was recreated with a new IP, requests
+  needing that host failed with 503 until the gateway restarted. The gateway now uses the JVM
+  resolver (30 s) for upstreams and JWKS, and logs the full cause chain of upstream failures.

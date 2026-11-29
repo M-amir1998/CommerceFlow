@@ -172,5 +172,31 @@ class GatewayIT extends GatewayTestBase {
                     new RuntimeException(new java.util.concurrent.TimeoutException()))
                 .value())
         .isEqualTo(504);
+    assertThat(
+            UpstreamErrorHandler.causeChain(
+                new IllegalStateException(new java.net.ConnectException("10.0.0.5 refused"))))
+        .isEqualTo("IllegalStateException <- ConnectException")
+        .doesNotContain("10.0.0.5");
+  }
+
+  /**
+   * Regression: outgoing connections must use the JVM resolver (30 s cache), not Reactor Netty's
+   * TTL-honouring DNS cache, or a recreated container stays unreachable for up to 10 minutes.
+   */
+  @Test
+  void upstreamAndJwksClientsUseTheJvmResolver(
+      @org.springframework.beans.factory.annotation.Autowired
+          List<org.springframework.cloud.gateway.config.HttpClientCustomizer> customizers) {
+    reactor.netty.http.client.HttpClient client = reactor.netty.http.client.HttpClient.create();
+    for (var c : customizers) {
+      client = c.customize(client);
+    }
+    assertThat(client.configuration().resolver())
+        .isSameAs(io.netty.resolver.DefaultAddressResolverGroup.INSTANCE);
+    assertThat(
+            DnsConfig.withJvmResolver(reactor.netty.http.client.HttpClient.create())
+                .configuration()
+                .resolver())
+        .isSameAs(io.netty.resolver.DefaultAddressResolverGroup.INSTANCE);
   }
 }

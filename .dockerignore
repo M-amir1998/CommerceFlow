@@ -1,5 +1,5 @@
-# Only service jars and Dockerfiles are needed in build contexts.
+# Build context is the repository root; only the prebuilt service jars and the shared
+# Dockerfile are sent to the daemon (no sources, .env, .local/ or credentials).
 **
 !services/*/target/*.jar
-!services/*/Dockerfile
 !deployment/docker/

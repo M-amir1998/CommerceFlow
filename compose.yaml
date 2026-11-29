@@ -1,16 +1,53 @@
-# CommerceFlow local development stack.
+# CommerceFlow local stack.
 #
-# DEVELOPMENT TOPOLOGY ONLY: one PostgreSQL server hosting one logical database per service.
-# This is not highly available and not a production deployment.
+# DEVELOPMENT TOPOLOGY ONLY: one PostgreSQL server hosting one logical database per service, one
+# Kafka broker (replication factor 1), dev-mode Keycloak and a cache-only Redis. Not highly
+# available and not a production deployment.
 #
-# Today this file contains PostgreSQL, a single Kafka broker, Keycloak and Redis. The services are
-# added in milestone 11 (see docs/development/IMPLEMENTATION_PLAN.md).
+# Profiles (infrastructure services have no profile and start with any of them):
+#   core  product, inventory, order and payment services, plus topic creation
+#   demo  core, plus the notification worker and the API gateway (the full workflow)
 #
-#   scripts/init-env.sh            # once: writes .env with random local passwords
-#   docker compose up -d --wait postgres kafka keycloak redis
-#   docker compose run --rm kafka-init        # create topics (idempotent)
-#   docker compose down            # stop (data is kept in the named volumes)
+#   scripts/init-env.sh                       # once: .env with generated local secrets
+#   scripts/build-images.sh                   # jars on the host, then the service images
+#   docker compose --profile demo up -d --wait
+#   scripts/demo.sh                           # fixtures, token, order through the gateway
+#   docker compose --profile demo down        # stop; data stays in named volumes
+#   scripts/reset.sh                          # dry run; --yes removes this project's volumes
+#
+# Ports are published on 127.0.0.1 only. The gateway (8080) is the public entrypoint. The service
+# ports (8081 to 8085) are published for operator and admin APIs and the demo fixtures.
 name: commerceflow
+
+x-service: &service
+  # Shared settings for the Spring Boot service containers (image recipe: deployment/docker).
+  restart: unless-stopped
+  read_only: true
+  tmpfs:
+    - /tmp:size=64m
+  security_opt:
+    - no-new-privileges:true
+  cap_drop: ["ALL"]
+  deploy:
+    resources:
+      limits:
+        memory: 512M
+        cpus: "1.0"
+  stop_grace_period: 30s
+
+x-depends-on-data: &depends-on-data
+  postgres:
+    condition: service_healthy
+  kafka-init:
+    condition: service_completed_successfully
+
+x-service-env: &service-env
+  SERVER_ADDRESS: 0.0.0.0
+  KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+  # Tokens are issued for the public Keycloak URL (the issuer). Inside the network the signing
+  # keys are fetched from the container directly; the issuer claim is still checked.
+  OIDC_ISSUER_URI: http://127.0.0.1:${KEYCLOAK_HOST_PORT:-8180}/realms/commerceflow
+  SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8080/realms/commerceflow/protocol/openid-connect/certs
 
 services:
   postgres:
@@ -112,7 +149,7 @@ services:
       resources:
         limits:
           memory: 384M
-    profiles: ["init"]
+    profiles: ["init", "core", "demo"]
 
   keycloak:
     # Keycloak 26.8.2 in development mode (embedded dev-file database; realm imported at start).
@@ -182,6 +219,165 @@ services:
           memory: 128M
           cpus: "0.5"
     restart: unless-stopped
+
+  product-service:
+    <<: *service
+    image: commerceflow/product-service:local
+    build:
+      context: .
+      dockerfile: deployment/docker/Dockerfile
+      args:
+        SERVICE: product-service
+    profiles: ["core", "demo"]
+    environment:
+      <<: *service-env
+      CATALOG_DB_URL: jdbc:postgresql://postgres:5432/catalog
+      CATALOG_DB_PASSWORD: ${CATALOG_DB_PASSWORD:?run scripts/init-env.sh}
+      REDIS_HOST: redis
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?run scripts/init-env.sh}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${PRODUCT_HOST_PORT:-8081}:8081"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8081/actuator/health/readiness || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 18
+      start_period: 30s
+
+  inventory-service:
+    <<: *service
+    image: commerceflow/inventory-service:local
+    build:
+      context: .
+      dockerfile: deployment/docker/Dockerfile
+      args:
+        SERVICE: inventory-service
+    profiles: ["core", "demo"]
+    environment:
+      <<: *service-env
+      INVENTORY_DB_URL: jdbc:postgresql://postgres:5432/inventory
+      INVENTORY_DB_PASSWORD: ${INVENTORY_DB_PASSWORD:?run scripts/init-env.sh}
+    depends_on:
+      <<: *depends-on-data
+    ports:
+      - "127.0.0.1:${INVENTORY_HOST_PORT:-8083}:8083"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8083/actuator/health/readiness || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 18
+      start_period: 30s
+
+  payment-service:
+    <<: *service
+    image: commerceflow/payment-service:local
+    build:
+      context: .
+      dockerfile: deployment/docker/Dockerfile
+      args:
+        SERVICE: payment-service
+    profiles: ["core", "demo"]
+    environment:
+      <<: *service-env
+      PAYMENTS_DB_URL: jdbc:postgresql://postgres:5432/payments
+      PAYMENTS_DB_PASSWORD: ${PAYMENTS_DB_PASSWORD:?run scripts/init-env.sh}
+    depends_on:
+      <<: *depends-on-data
+    ports:
+      - "127.0.0.1:${PAYMENT_HOST_PORT:-8084}:8084"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8084/actuator/health/readiness || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 18
+      start_period: 30s
+
+  order-service:
+    <<: *service
+    image: commerceflow/order-service:local
+    build:
+      context: .
+      dockerfile: deployment/docker/Dockerfile
+      args:
+        SERVICE: order-service
+    profiles: ["core", "demo"]
+    environment:
+      <<: *service-env
+      ORDERS_DB_URL: jdbc:postgresql://postgres:5432/orders
+      ORDERS_DB_PASSWORD: ${ORDERS_DB_PASSWORD:?run scripts/init-env.sh}
+      CATALOG_BASE_URL: http://product-service:8081
+    depends_on:
+      <<: *depends-on-data
+      product-service:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${ORDER_HOST_PORT:-8082}:8082"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8082/actuator/health/readiness || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 18
+      start_period: 30s
+
+  notification-worker:
+    <<: *service
+    image: commerceflow/notification-worker:local
+    build:
+      context: .
+      dockerfile: deployment/docker/Dockerfile
+      args:
+        SERVICE: notification-worker
+    profiles: ["demo"]
+    environment:
+      <<: *service-env
+      NOTIFICATIONS_DB_URL: jdbc:postgresql://postgres:5432/notifications
+      NOTIFICATIONS_DB_PASSWORD: ${NOTIFICATIONS_DB_PASSWORD:?run scripts/init-env.sh}
+    depends_on:
+      <<: *depends-on-data
+    ports:
+      - "127.0.0.1:${NOTIFICATION_HOST_PORT:-8085}:8085"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8085/actuator/health/readiness || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 18
+      start_period: 30s
+
+  api-gateway:
+    <<: *service
+    image: commerceflow/api-gateway:local
+    build:
+      context: .
+      dockerfile: deployment/docker/Dockerfile
+      args:
+        SERVICE: api-gateway
+    profiles: ["demo"]
+    environment:
+      <<: *service-env
+      CATALOG_BASE_URL: http://product-service:8081
+      ORDERS_BASE_URL: http://order-service:8082
+      REDIS_HOST: redis
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?run scripts/init-env.sh}
+    depends_on:
+      redis:
+        condition: service_healthy
+      product-service:
+        condition: service_healthy
+      order-service:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${GATEWAY_HOST_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/actuator/health/readiness || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 18
+      start_period: 30s
 
 volumes:
   postgres-data:

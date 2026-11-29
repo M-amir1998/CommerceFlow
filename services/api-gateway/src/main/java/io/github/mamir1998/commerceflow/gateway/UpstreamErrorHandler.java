@@ -38,9 +38,25 @@ class UpstreamErrorHandler implements WebExceptionHandler {
           exchange.getRequest().getMethod(),
           exchange.getRequest().getPath(),
           exchange.getAttributes().get(RequestIdFilter.ATTRIBUTE),
-          error.getClass().getSimpleName());
+          causeChain(error));
     }
     return Problems.write(exchange, status);
+  }
+
+  /**
+   * Exception class names from outermost to root, for example {@code IllegalStateException <-
+   * ConnectException}. Class names only: messages can carry hostnames.
+   */
+  static String causeChain(Throwable error) {
+    StringBuilder chain = new StringBuilder();
+    int depth = 0;
+    for (Throwable t = error; t != null && depth < 8; t = t.getCause(), depth++) {
+      if (depth > 0) {
+        chain.append(" <- ");
+      }
+      chain.append(t.getClass().getSimpleName());
+    }
+    return chain.toString();
   }
 
   static HttpStatusCode statusFor(Throwable error) {

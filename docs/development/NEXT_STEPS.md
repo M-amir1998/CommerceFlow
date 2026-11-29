@@ -4,32 +4,34 @@ Updated at the end of every milestone. Start a new session by reading this file 
 `PROJECT_STATUS.md`, then run `git status`, `git log --oneline -5` and `git fetch` to compare
 with `origin/main`.
 
-## Immediately next: milestone 11 (Compose stack and profiles)
+## Immediately next: milestone 12 (observability)
 
-Milestone 10 is complete (see `docs/architecture/caching.md`, `docs/architecture/resilience.md`
-and `docs/benchmarks/cache-latency.md`).
+Milestone 11 is complete (see `docs/development/local-stack.md`).
 
-1. One multi-stage Dockerfile pattern for the six Spring Boot services: Temurin 21 JRE base,
-   pinned by digest, non-root user, layered jar, no build credentials. The JVM is container-aware
-   (`MaxRAMPercentage`, explicit memory limits with headroom). Add a strict `.dockerignore`.
-2. Compose profiles following the spec: `core` (business services, PostgreSQL, Kafka; tokens
-   from Keycloak), `demo` (everything: gateway, Keycloak, Redis, notification worker) and
-   `observe` (milestone 12). Health-checked startup with `depends_on: condition:
-   service_healthy`, not sleeps. Only the gateway, and the infrastructure needed for
-   development, are published, all on loopback.
-3. A Kafka listener that works inside the Compose network and from the host.
-4. `scripts/demo.sh` and `scripts/demo.ps1`: start the stack, create fixtures through the admin
-   API, get a client-credentials token without printing it, place an order through the gateway,
-   poll until it is terminal, and show stock, payment and notification state. They stop the
-   stack only when asked.
-5. `scripts/reset`: a dry run by default, and it deletes volumes only after explicit
-   confirmation. It touches only `commerceflow_*` volumes, never others.
-6. Run the real stack, record memory per container, and report anything unverified.
+1. Metrics: Prometheus registry and endpoint in every service, with bounded labels only (no order
+   ids, customer ids or raw paths). Add the missing business metrics: oldest outbox message age,
+   saga instances per state and the oldest non-terminal age, order outcomes, reservation
+   expirations, payment declines, reconciliation backlog, and dead-lettered messages.
+2. Tracing: Micrometer Tracing with an OpenTelemetry bridge and an OTLP exporter. HTTP is traced
+   automatically. For Kafka, store a validated W3C `traceparent` in the outbox row (an additive
+   migration), set it as a header on publish, and let the consumer observation continue the
+   trace. Never trust baggage.
+3. Structured JSON logs (`logging.structured.format.console`) with trace and span ids. No
+   secrets, tokens or payloads.
+4. `observe` Compose profile: Prometheus, Grafana (provisioned dashboards: API RED, checkout
+   funnel, saga and backlogs, inventory and payments, JVM and pools), and Jaeger receiving OTLP,
+   all with limited retention and loopback ports.
+5. Alert rules (stuck orders, outbox age, DLQ growth, error rate, consumer backlog) with stated
+   demo thresholds, runbooks and an SLO document.
+6. Capture a real trace for one confirmed and one compensated checkout, plus a dashboard
+   screenshot from a real run.
 
 ## Known follow-ups
 
 - Upgrade to Spring Boot 4.2.x and Spring Cloud 2026.0.x once springdoc supports it.
 - Re-test google-java-format 1.37.0 with newer Spotless releases.
+- Find why `docker compose up` from different shells recreates the bind-mounted services
+  on Windows (see local-stack.md); consider a Keycloak volume so keys survive recreation.
 - Run the `Jenkinsfile` on a real Jenkins agent. Until then, report only local equivalents.
 - Add a request-body size limit per service (Tomcat does not cap JSON bodies). The gateway
   enforces 64 KB for public traffic, but the service ports are reachable directly.
