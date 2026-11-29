@@ -49,8 +49,7 @@ sequenceDiagram
   O->>O: CONFIRMED
 ```
 
-Compensation paths (decline, capture failure after stock commit, ambiguous provider timeout)
-will be documented with their own diagrams in milestone 8.
+Details, guards and compensation diagrams: [checkout-saga.md](checkout-saga.md).
 
 ## Layering inside a service
 

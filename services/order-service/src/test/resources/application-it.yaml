@@ -8,6 +8,9 @@ commerceflow:
   outbox:
     # Tests drive the relay directly.
     relay-enabled: false
+  saga:
+    consumer-enabled: false
+    deadline-worker-enabled: false
 
 logging:
   level:

@@ -4,27 +4,30 @@ Updated at the end of every milestone. Start a new session by reading this file 
 `PROJECT_STATUS.md`, then run `git status`, `git log --oneline -5` and `git fetch` to compare
 with `origin/main`.
 
-## Immediately next: milestone 8 (checkout saga)
+## Immediately next: milestone 8 part 2 (compensation and reconciliation)
 
-1. order-service consumes `inventory.events` and `payment.events` (inbox), with saga state on
-   the order: current step, pending command, operation ids (authorization, capture, void,
-   refund), deadline and retry count.
-2. Happy path: OrderPlaced, then ReserveInventory (RESERVING), then on InventoryReserved
-   AuthorizePayment (AUTHORIZING), then on PaymentAuthorized CommitInventory (COMMITTING_STOCK),
-   then on InventoryCommitted CapturePayment (CAPTURING), then on PaymentCaptured CONFIRMED and
-   OrderConfirmed.
-3. Compensation: a reservation rejection leads to FAILED. A decline leads to ReleaseInventory,
-   then COMPENSATING, then FAILED. A commit rejection (expired) leads to VoidPayment, then FAILED.
-   A capture failure leads to ReverseInventory plus VoidPayment, then FAILED. PaymentOutcomeUnknown
-   leads to MANUAL_REVIEW.
-4. Guard every event against the state table and the expected operation id. Ignore stale or
-   duplicate events (logged and counted). One transaction covers the inbox insert, the order
-   state change and the next command in the outbox.
-5. Deadline worker: re-send the pending command (same operation id) on timeout, bounded; after
-   the budget, compensate or go to MANUAL_REVIEW.
-6. Tests: an end-to-end happy path with all three services and a real broker, insufficient stock,
-   a decline, a capture failure after the commit, an unknown outcome, duplicate and out-of-order
-   events, and a saga deadline.
+Part 1 (forward path) is done. Next:
+
+1. Compensation in `CheckoutSaga`:
+   - A decline or authorization failure: RELEASE.
+   - A commit rejection (expired or not allowed): VOID.
+   - A capture failure: REVERSE plus VOID.
+   - Confirmations remove each pending compensation; the saga is FAILED when none remain.
+   - A failed compensation leads to MANUAL_REVIEW. PaymentOutcomeUnknown (any operation) also
+     leads to MANUAL_REVIEW.
+   - In MANUAL_REVIEW, record late facts in `review_note`; never apply them automatically.
+2. A deadline worker. Re-send the commands of the current step with the same operation ids,
+   with doubling deadlines. When the budget runs out, RESERVING compensates with RELEASE and
+   every other state goes to MANUAL_REVIEW.
+3. Operator API under `/api/v1/admin/orders/{id}/saga`: GET (state and audit) and POST `/retry`,
+   which re-sends the pending commands and writes an audit row. Both need explicit
+   `operations-admin` security matchers.
+4. Simulator amount markers so separate processes can reach capture failure and manual review
+   (no control endpoint).
+5. Six Mermaid diagrams: success, insufficient stock, payment decline, provider ambiguity,
+   broker crash, compensation retry.
+6. A cross-service run on a real broker: a process-level integration-tests module that launches
+   the jars, with a test-only token issuer.
 
 ## Known follow-ups
 

@@ -76,7 +76,7 @@ class OrderApiIT extends PostgresIntegrationTest {
         .andExpect(status().isAccepted())
         .andExpect(header().exists("Location"))
         .andExpect(header().string("Idempotent-Replayed", "false"))
-        .andExpect(jsonPath("$.state").value("PENDING"))
+        .andExpect(jsonPath("$.state").value("RESERVING"))
         .andExpect(jsonPath("$.total.amountMinor").value(2598))
         .andExpect(jsonPath("$.lines[0].unitPrice.amountMinor").value(1299))
         .andExpect(jsonPath("$.customerId").doesNotExist());

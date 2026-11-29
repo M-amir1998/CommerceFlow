@@ -68,6 +68,7 @@ class OrderDomainTest {
     "PENDING, RESERVING, true",
     "RESERVING, AUTHORIZING, true",
     "RESERVING, FAILED, true",
+    "RESERVING, COMPENSATING, true",
     "AUTHORIZING, COMMITTING_STOCK, true",
     "AUTHORIZING, COMPENSATING, true",
     "COMMITTING_STOCK, CAPTURING, true",

@@ -8,6 +8,10 @@ All notable changes are documented here. The format follows
 
 ### Added
 
+- Checkout saga (part 1, ADR 0008): saga state on the order row (V3), an atomic start on
+  placement (RESERVING with `ReserveInventory`), a pure decision function with state-table and
+  operation-id guards, a coordinator that locks the order and writes the next commands to the
+  outbox, and a Kafka listener on `inventory.events` and `payment.events` with an inbox.
 - Simulated payment service: three-phase processing (intent, provider call outside any
   transaction, record), a simulated provider with its own ledger, idempotency and lookup by
   operation id, an append-only ledger (database trigger), money guards (capture <=

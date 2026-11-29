@@ -164,9 +164,10 @@ class EnvelopeCodecTest {
 
   @Test
   void poisonMessagesNeverEchoPayloadContent() {
-    String secretLooking = "card-4111111111111111";
+    // Digits stand in for any sensitive-looking value; never a real card number.
+    String secretLooking = "account-90210555512345678";
     assertThatThrownBy(() -> codec.decode(bytes(envelope(secretLooking, 1, "{}"))))
-        .hasMessageNotContaining("4111111111111111");
+        .hasMessageNotContaining("90210555512345678");
   }
 
   @Test

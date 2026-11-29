@@ -11,8 +11,9 @@ import java.util.Set;
  *
  * <pre>
  * PENDING → RESERVING → AUTHORIZING → COMMITTING_STOCK → CAPTURING → CONFIRMED
- *              │             │                │               │
- *              └──► FAILED   └──► COMPENSATING ◄──────────────┘
+ *              │   │         │                │               │
+ *              │   └──► FAILED (nothing held)  │               │
+ *              └──────────────┴──► COMPENSATING ◄──────────────┘
  *                                     │   (void / release / reverse / refund)
  *                                     ├──► FAILED          (all side effects undone)
  *                                     └──► MANUAL_REVIEW   (an outcome could not be confirmed)
@@ -38,7 +39,9 @@ public enum OrderState {
   private static final Map<OrderState, Set<OrderState>> ALLOWED =
       Map.of(
           PENDING, EnumSet.of(RESERVING, CANCELLED),
-          RESERVING, EnumSet.of(AUTHORIZING, FAILED, MANUAL_REVIEW),
+          // COMPENSATING from RESERVING: a reservation may exist although no positive answer
+          // arrived (timeout, ambiguous rejection), so stock is released before FAILED.
+          RESERVING, EnumSet.of(AUTHORIZING, FAILED, COMPENSATING, MANUAL_REVIEW),
           AUTHORIZING, EnumSet.of(COMMITTING_STOCK, COMPENSATING, MANUAL_REVIEW),
           COMMITTING_STOCK, EnumSet.of(CAPTURING, COMPENSATING, MANUAL_REVIEW),
           CAPTURING, EnumSet.of(CONFIRMED, COMPENSATING, MANUAL_REVIEW),

@@ -9,10 +9,15 @@ import io.github.mamir1998.commerceflow.order.application.OrderExceptions.Invali
 import io.github.mamir1998.commerceflow.order.application.OrderExceptions.OrderNotFoundException;
 import io.github.mamir1998.commerceflow.order.application.OrderExceptions.ProductsUnavailableException;
 import io.github.mamir1998.commerceflow.order.application.OrderRepository.IdempotencyRecord;
+import io.github.mamir1998.commerceflow.order.application.saga.CheckoutSaga;
+import io.github.mamir1998.commerceflow.order.application.saga.SagaMessages;
+import io.github.mamir1998.commerceflow.order.application.saga.SagaProperties;
+import io.github.mamir1998.commerceflow.order.application.saga.SagaRepository;
 import io.github.mamir1998.commerceflow.order.domain.IdempotencyKey;
 import io.github.mamir1998.commerceflow.order.domain.Order;
 import io.github.mamir1998.commerceflow.order.domain.OrderLine;
 import io.github.mamir1998.commerceflow.order.domain.OrderRequest;
+import io.github.mamir1998.commerceflow.order.domain.OrderState;
 import io.github.mamir1998.commerceflow.order.domain.Sku;
 import java.time.Clock;
 import java.time.Instant;
@@ -58,6 +63,9 @@ public class OrderService {
   private final OrderProperties properties;
   private final Clock clock;
   private final IdGenerator ids;
+  private final SagaRepository sagas;
+  private final SagaMessages sagaMessages;
+  private final SagaProperties sagaProperties;
 
   public OrderService(
       OrderRepository repository,
@@ -65,13 +73,19 @@ public class OrderService {
       TransactionTemplate tx,
       OrderProperties properties,
       Clock clock,
-      IdGenerator ids) {
+      IdGenerator ids,
+      SagaRepository sagas,
+      SagaMessages sagaMessages,
+      SagaProperties sagaProperties) {
     this.repository = repository;
     this.catalog = catalog;
     this.tx = tx;
     this.properties = properties;
     this.clock = clock;
     this.ids = ids;
+    this.sagas = sagas;
+    this.sagaMessages = sagaMessages;
+    this.sagaProperties = sagaProperties;
   }
 
   /**
@@ -92,7 +106,12 @@ public class OrderService {
 
     List<OrderLine> lines = priceLines(request);
     Instant now = now();
-    Order order = Order.place(ids.newId(), customer.subject(), lines, now);
+    // The saga starts in the same transaction as the order: it is stored directly in RESERVING,
+    // together with its first command, so no placed order can be left without a running saga.
+    Order order =
+        Order.place(ids.newId(), customer.subject(), lines, now)
+            .transitionTo(OrderState.RESERVING, now);
+    Instant reservationExpiresAt = now.plus(sagaProperties.reservationTtl());
     Instant expiresAt = now.plus(properties.idempotencyRetention());
 
     return tx.execute(
@@ -106,7 +125,18 @@ public class OrderService {
                 .orElseThrow(() -> new IllegalStateException("Claimed key has no record"));
           }
           repository.insertOrder(order);
+          sagas.start(order.id(), reservationExpiresAt, now.plus(sagaProperties.timeoutAfter(0)));
           repository.insertOutbox(orderPlaced(order, now));
+          sagaMessages
+              .build(
+                  List.of(CheckoutSaga.Step.RESERVE_INVENTORY),
+                  order,
+                  initialSaga(),
+                  reservationExpiresAt,
+                  order.version(),
+                  Optional.empty(),
+                  now)
+              .forEach(repository::insertOutbox);
           log.info("Order {} placed with {} line(s), key {}", order.id(), lines.size(), key);
           return new PlaceOrderResult(order, false);
         });
@@ -176,6 +206,18 @@ public class OrderService {
         order.id(),
         Optional.empty(),
         now);
+  }
+
+  private static CheckoutSaga.SagaState initialSaga() {
+    return new CheckoutSaga.SagaState(
+        OrderState.RESERVING,
+        Optional.empty(),
+        Optional.empty(),
+        Optional.empty(),
+        java.util.Set.of(),
+        0,
+        Optional.empty(),
+        Optional.empty());
   }
 
   // ---- Queries --------------------------------------------------------------------------------

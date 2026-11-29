@@ -61,11 +61,12 @@ class OrderIdempotencyIT extends PostgresIntegrationTest {
                     new OrderRequest.Item(Sku.of("LAMP-1"), 1))));
 
     assertThat(result.replayed()).isFalse();
-    assertThat(result.order().state()).isEqualTo(OrderState.PENDING);
+    assertThat(result.order().state()).isEqualTo(OrderState.RESERVING);
     assertThat(result.order().total().minorUnits()).isEqualTo(2 * 1299 + 3999);
-    assertThat(count("outbox_message")).isEqualTo(1);
+    assertThat(count("outbox_message")).as("OrderPlaced + ReserveInventory").isEqualTo(2);
     String payload =
-        jdbc.sql("SELECT payload::text FROM outbox_message WHERE aggregate_id = :id")
+        jdbc.sql(
+                "SELECT payload::text FROM outbox_message WHERE aggregate_id = :id AND message_type = 'OrderPlaced'")
             .param("id", result.order().id())
             .query(String.class)
             .single();
@@ -103,7 +104,7 @@ class OrderIdempotencyIT extends PostgresIntegrationTest {
       assertThat(results).filteredOn(r -> !r.replayed()).hasSize(1);
       assertThat(count("customer_order")).isEqualTo(1);
       assertThat(count("idempotency_record")).isEqualTo(1);
-      assertThat(count("outbox_message")).isEqualTo(1);
+      assertThat(count("outbox_message")).as("OrderPlaced + ReserveInventory").isEqualTo(2);
     } finally {
       pool.shutdownNow();
     }

@@ -47,6 +47,16 @@ spring:
         request.timeout.ms: 5000
         delivery.timeout.ms: 15000
         linger.ms: 5
+    consumer:
+      enable-auto-commit: false
+      auto-offset-reset: earliest
+      isolation-level: read_committed
+      max-poll-records: 50
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.ByteArrayDeserializer
+    listener:
+      ack-mode: manual_immediate
+      concurrency: 1
 
 server:
   address: ${SERVER_ADDRESS:127.0.0.1}
@@ -67,6 +77,25 @@ commerceflow:
     idempotency-retention: P1D
     default-page-size: 20
     max-page-size: 100
+  saga:
+    consumer-enabled: ${SAGA_CONSUMER_ENABLED:true}
+    consumer-group: order-saga
+    # Inventory holds stock this long; exceeds the saga budget up to the stock commit.
+    reservation-ttl: PT30M
+    step-timeout: PT10S
+    max-step-timeout: PT2M
+    budget:
+      reserving: 5
+      # Payment escalates unknown outcomes itself within about a minute; these are backstops.
+      authorizing: 10
+      committing: 5
+      capturing: 10
+      compensating: 10
+    deadline-worker-enabled: ${SAGA_DEADLINE_WORKER_ENABLED:true}
+    deadline-interval: PT5S
+    deadline-batch: 50
+  inbox:
+    retention: P7D
   outbox:
     relay-enabled: ${OUTBOX_RELAY_ENABLED:true}
     poll-interval: PT0.5S

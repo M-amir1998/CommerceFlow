@@ -79,7 +79,9 @@ class OrderPublishingIT extends PostgresIntegrationTest {
                 OrderRequest.normalize(List.of(new OrderRequest.Item(Sku.of("MUG-1"), 2))))
             .order();
 
+    // OrderPlaced and the first saga command (ReserveInventory, on another topic).
     assertThat(relay.relayOnce()).isEqualTo(1);
+    relay.relayOnce();
 
     EnvelopeCodec codec = new EnvelopeCodec();
     ConsumerRecord<String, byte[]> record = consumeOne(order.id().toString());
@@ -93,7 +95,8 @@ class OrderPublishingIT extends PostgresIntegrationTest {
     assertThat(placed.totalMinor()).isEqualTo(2598);
     assertThat(new String(record.value())).doesNotContain("alice");
     assertThat(
-            jdbc.sql("SELECT status FROM outbox_message WHERE aggregate_id = :id")
+            jdbc.sql(
+                    "SELECT status FROM outbox_message WHERE aggregate_id = :id AND message_type = 'OrderPlaced'")
                 .param("id", order.id())
                 .query(String.class)
                 .single())

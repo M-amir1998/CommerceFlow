@@ -9,9 +9,9 @@
 | [0005](0005-order-idempotency-contract.md) | Idempotent order creation with a client key and a canonical request hash | accepted |
 | [0006](0006-kafka-at-least-once-with-idempotent-effects.md) | Kafka with at-least-once delivery and idempotent business effects | accepted |
 | [0007](0007-shared-messaging-mechanism-library.md) | A small shared library for the reliable-messaging mechanism | accepted |
+| [0008](0008-orchestrated-checkout-saga.md) | Orchestrated checkout saga, order of effects, and no distributed transaction | accepted |
 
-Planned (written when the corresponding milestone is implemented): orchestrated saga vs
-choreography; order of inventory and payment effects; security model; local
+Planned (written when the corresponding milestone is implemented): security model; local
 resource profiles; Jenkins; why not distributed two-phase commit.
 
 New ADRs copy the structure of the existing ones: context, decision, consequences.

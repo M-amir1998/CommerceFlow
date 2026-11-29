@@ -6,8 +6,8 @@ handling and engineering trade-offs can be explained, reproduced and tested inde
 
 > **Status: early development (milestone 7 of 16).** Catalog, inventory, order and a simulated
 > payment service run on PostgreSQL. A transactional outbox, idempotent Kafka consumers and DLQs
-> connect them: inventory and payments execute commands and reply with facts. The checkout saga
-> that drives an order from PENDING to CONFIRMED comes next (milestone 8). [PROJECT_STATUS.md](PROJECT_STATUS.md) lists what is
+> connect them: inventory and payments execute commands and reply with facts. The checkout saga's
+> forward path is implemented; its compensation paths and deadlines are in progress (milestone 8). [PROJECT_STATUS.md](PROJECT_STATUS.md) lists what is
 > VALIDATED and with which evidence. No benchmarks have been run.
 
 ## The problem

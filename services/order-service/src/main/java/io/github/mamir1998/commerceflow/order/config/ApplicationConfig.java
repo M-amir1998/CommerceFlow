@@ -5,6 +5,7 @@ import io.github.mamir1998.commerceflow.order.adapter.out.catalog.HttpCatalogCli
 import io.github.mamir1998.commerceflow.order.application.CatalogPort;
 import io.github.mamir1998.commerceflow.order.application.IdGenerator;
 import io.github.mamir1998.commerceflow.order.application.OrderProperties;
+import io.github.mamir1998.commerceflow.order.application.saga.SagaProperties;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.info.Info;
 import io.swagger.v3.oas.models.info.License;
@@ -27,6 +28,7 @@ import org.springframework.validation.annotation.Validated;
 @Import(MessagingConfiguration.class)
 @EnableConfigurationProperties({
   OrderProperties.class,
+  SagaProperties.class,
   ApplicationConfig.CatalogClientProperties.class
 })
 class ApplicationConfig {

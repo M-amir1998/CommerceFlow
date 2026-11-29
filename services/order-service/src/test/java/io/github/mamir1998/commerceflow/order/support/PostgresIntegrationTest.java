@@ -47,6 +47,8 @@ public abstract class PostgresIntegrationTest {
 
   protected void resetDatabase() {
     jdbc.sql("DELETE FROM outbox_message").update();
+    jdbc.sql("DELETE FROM inbox_message").update();
+    jdbc.sql("DELETE FROM saga_audit").update();
     jdbc.sql("DELETE FROM idempotency_record").update();
     jdbc.sql("DELETE FROM order_line").update();
     jdbc.sql("DELETE FROM customer_order").update();
