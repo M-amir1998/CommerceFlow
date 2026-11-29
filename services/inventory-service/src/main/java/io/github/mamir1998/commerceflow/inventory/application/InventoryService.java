@@ -11,6 +11,7 @@ import io.github.mamir1998.commerceflow.inventory.domain.Reservation;
 import io.github.mamir1998.commerceflow.inventory.domain.ReservationLine;
 import io.github.mamir1998.commerceflow.inventory.domain.ReservationRequest;
 import io.github.mamir1998.commerceflow.inventory.domain.ReservationState;
+import io.github.mamir1998.commerceflow.inventory.domain.ReservationTransitions;
 import io.github.mamir1998.commerceflow.inventory.domain.Sku;
 import io.github.mamir1998.commerceflow.inventory.domain.StockItem;
 import io.github.mamir1998.commerceflow.inventory.domain.StockLevel;
@@ -141,6 +142,177 @@ public class InventoryService {
       }
     }
     return insufficient ? Optional.of(RejectReason.INSUFFICIENT_STOCK) : Optional.empty();
+  }
+
+  // ---- Lifecycle: commit, release, reverse, expire --------------------------------------------
+  //
+  // Each command locks the reservation row first (FOR UPDATE), consults the transition table, and
+  // only then locks stock rows in SKU order. Two commands for the same order therefore run one
+  // after the other, and the second sees the first one's result. This is why a reservation can
+  // never be both committed and released.
+
+  /**
+   * Takes reserved units out of stock (order confirmed). If the deadline has passed, the commit
+   * loses: the reservation expires now and EXPIRED is returned. The result depends on the clock,
+   * not on whether the background worker happened to run already.
+   */
+  public ReservationResult commit(UUID orderId) {
+    Instant now = now();
+    return retry.run(
+        "commit",
+        () ->
+            tx.execute(
+                status -> {
+                  Optional<Reservation> locked = repository.lockReservation(orderId);
+                  if (locked.isEmpty()) {
+                    return ReservationResult.notFound();
+                  }
+                  Reservation r = locked.get();
+                  return switch (ReservationTransitions.onCommit(
+                      r.state(), r.deadlinePassed(now))) {
+                    case APPLY -> {
+                      moveStock(r, MovementKind.COMMIT, -1, -1, now);
+                      yield changed(r, ReservationState.COMMITTED, Outcome.COMMITTED, now);
+                    }
+                    case EXPIRE -> expireLocked(r, now);
+                    case NO_OP -> replayOf(r);
+                    case REFUSE -> new ReservationResult(Outcome.NOT_ALLOWED, r, false);
+                  };
+                }));
+  }
+
+  /**
+   * Gives held units back (order failed or was cancelled before commit). Releasing an order with no
+   * reservation stores a tombstone, so a reserve that arrives late (out of order) holds nothing.
+   */
+  public ReservationResult release(UUID orderId) {
+    Instant now = now();
+    return retry.run(
+        "release",
+        () ->
+            tx.execute(
+                status -> {
+                  Optional<Reservation> locked = repository.lockReservation(orderId);
+                  if (locked.isEmpty()) {
+                    if (repository.insertTombstoneIfAbsent(ids.newId(), orderId, now)) {
+                      Reservation tombstone = repository.lockReservation(orderId).orElseThrow();
+                      return new ReservationResult(Outcome.RELEASED, tombstone, false);
+                    }
+                    // A concurrent reserve won the insert; continue with its row.
+                    locked = repository.lockReservation(orderId);
+                  }
+                  Reservation r = locked.orElseThrow();
+                  return switch (ReservationTransitions.onRelease(r.state())) {
+                    case APPLY -> {
+                      moveStock(r, MovementKind.RELEASE, 0, -1, now);
+                      yield changed(r, ReservationState.RELEASED, Outcome.RELEASED, now);
+                    }
+                    case NO_OP -> replayOf(r);
+                    case REFUSE, EXPIRE -> new ReservationResult(Outcome.NOT_ALLOWED, r, false);
+                  };
+                }));
+  }
+
+  /**
+   * Undoes a commit (compensation after a later step failed): puts the units back on hand, exactly
+   * once. Repeating it is a no-op.
+   */
+  public ReservationResult reverse(UUID orderId) {
+    Instant now = now();
+    return retry.run(
+        "reverse",
+        () ->
+            tx.execute(
+                status -> {
+                  Optional<Reservation> locked = repository.lockReservation(orderId);
+                  if (locked.isEmpty()) {
+                    return ReservationResult.notFound();
+                  }
+                  Reservation r = locked.get();
+                  return switch (ReservationTransitions.onReverse(r.state())) {
+                    case APPLY -> {
+                      moveStock(r, MovementKind.REVERSE, 1, 0, now);
+                      yield changed(r, ReservationState.REVERSED, Outcome.REVERSED, now);
+                    }
+                    case NO_OP -> replayOf(r);
+                    case REFUSE, EXPIRE -> new ReservationResult(Outcome.NOT_ALLOWED, r, false);
+                  };
+                }));
+  }
+
+  /**
+   * Expires overdue reservations, one per transaction, at most {@code batchSize} per call.
+   *
+   * <p>One reservation per transaction keeps the global lock order (reservation, then its SKUs in
+   * order); a batch transaction touching many reservations' SKUs could deadlock with a concurrent
+   * reserve. {@code SKIP LOCKED} means a reservation that is being committed right now is skipped,
+   * not waited for: whichever transaction holds the row decides, and the state guard makes the
+   * other a no-op.
+   *
+   * @return how many reservations this call expired
+   */
+  public int expireOverdue() {
+    Instant now = now();
+    int expired = 0;
+    for (UUID orderId :
+        tx.execute(
+            status -> repository.findOverdueReservations(now, properties.expiry().batchSize()))) {
+      Boolean done =
+          retry.run(
+              "expire",
+              () ->
+                  tx.execute(
+                      status ->
+                          repository
+                              .lockOverdueReservation(orderId, now)
+                              .filter(
+                                  r ->
+                                      ReservationTransitions.onExpire(
+                                              r.state(), r.deadlinePassed(now))
+                                          == ReservationTransitions.Action.EXPIRE)
+                              .map(
+                                  r -> {
+                                    expireLocked(r, now);
+                                    return true;
+                                  })
+                              .orElse(false)));
+      if (Boolean.TRUE.equals(done)) {
+        expired++;
+      }
+    }
+    return expired;
+  }
+
+  private ReservationResult expireLocked(Reservation r, Instant now) {
+    moveStock(r, MovementKind.EXPIRE, 0, -1, now);
+    return changed(r, ReservationState.EXPIRED, Outcome.EXPIRED, now);
+  }
+
+  /**
+   * Locks the reservation's stock rows in SKU order and applies {@code sign * quantity} per line to
+   * on-hand and reserved, writing one movement per line. Signs are -1, 0 or +1.
+   */
+  private void moveStock(
+      Reservation r, MovementKind kind, int onHandSign, int reservedSign, Instant now) {
+    repository.lockStock(r.lines().stream().map(ReservationLine::sku).toList());
+    for (ReservationLine line : r.lines()) {
+      int onHand = onHandSign * line.quantity();
+      int reserved = reservedSign * line.quantity();
+      repository.changeStock(line.sku(), onHand, reserved, now);
+      repository.recordMovement(
+          line.sku(), kind, onHand, reserved, Optional.of(r.orderId()), Optional.empty(), now);
+    }
+  }
+
+  private ReservationResult changed(
+      Reservation r, ReservationState state, Outcome outcome, Instant now) {
+    repository.updateState(r.id(), state, Optional.empty(), now);
+    return new ReservationResult(
+        outcome, repository.lockReservation(r.orderId()).orElseThrow(), false);
+  }
+
+  private static ReservationResult replayOf(Reservation r) {
+    return new ReservationResult(ReservationResult.outcomeOf(r.state()), r, true);
   }
 
   public Optional<Reservation> findReservation(UUID orderId) {

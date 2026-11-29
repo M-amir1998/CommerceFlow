@@ -126,4 +126,42 @@ class InventoryApiIT extends PostgresIntegrationTest {
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.code").value("STOCK_ADJUSTMENT_REJECTED"));
   }
+
+  @Test
+  void lifecycleEndpoints() throws Exception {
+    UUID committed = UUID.randomUUID();
+    mvc.perform(
+            post("/internal/v1/reservations")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(reserveBody(committed, 1)))
+        .andExpect(status().isCreated());
+    mvc.perform(post("/internal/v1/reservations/" + committed + "/commit"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.outcome").value("COMMITTED"));
+    mvc.perform(post("/internal/v1/reservations/" + committed + "/release"))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("TRANSITION_NOT_ALLOWED"))
+        .andExpect(jsonPath("$.state").value("COMMITTED"));
+    mvc.perform(post("/internal/v1/reservations/" + committed + "/reverse"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.outcome").value("REVERSED"));
+
+    UUID late = UUID.randomUUID();
+    mvc.perform(
+            post("/internal/v1/reservations")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(reserveBody(late, 1)))
+        .andExpect(status().isCreated());
+    clock.advance(java.time.Duration.ofHours(1));
+    mvc.perform(post("/internal/v1/reservations/" + late + "/commit"))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("RESERVATION_EXPIRED"))
+        .andExpect(jsonPath("$.state").value("EXPIRED"));
+
+    mvc.perform(post("/internal/v1/reservations/" + UUID.randomUUID() + "/release"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.outcome").value("RELEASED"));
+    mvc.perform(post("/internal/v1/reservations/" + UUID.randomUUID() + "/commit"))
+        .andExpect(status().isNotFound());
+  }
 }

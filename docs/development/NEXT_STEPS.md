@@ -4,31 +4,25 @@ Updated at the end of every milestone. Start a new session by reading this file 
 `PROJECT_STATUS.md`, then run `git status`, `git log --oneline -5` and `git fetch` to compare
 with `origin/main`.
 
-## Immediately next: milestone 3 part 2 (reservation lifecycle and expiry)
+## Immediately next: milestone 4 (order domain and API)
 
-1. Done: query-plan study (`docs/benchmarks/catalog-query-plans.md`). Follow-up: decide whether
-   the catalog list should drop the exact `count(*)` (about 14 ms per request at 180k rows).
-2. Done in part 1: create the `services/inventory-service` module with its own `inventory` database
-   (add it to `deployment/compose/postgres/init/01-create-service-databases.sh` and `.env.example`).
-   - Write migrations for `stock_item(sku, on_hand, reserved, version)` with
-     `CHECK (reserved >= 0 AND on_hand >= reserved)`, plus `reservation` and `reservation_line`
-     with a unique business key `(order_id)`.
-   - Make reservations atomic and all-or-nothing across lines: sort SKUs, then run a guarded
-     `UPDATE ... SET reserved = reserved + :q WHERE sku = :sku AND on_hand - reserved >= :q` and
-     roll back the whole transaction if any line fails.
-   - Add commit, release and reversal, each with state guards, and an idempotent operation key.
-   - Add an expiry worker with an injected clock, bounded batches and `FOR UPDATE SKIP LOCKED`.
-   - Concurrency ITs: oversell race on one SKU, reverse-order multi-SKU deadlock check, duplicate
-     commands, commit vs expiry.
-   - Add an isolated test-only "unsafe read-then-write" baseline that demonstrates the oversell.
-     It must never be wired into the application.
-3. Part 2 (next): commit, release and reverse with state guards. Treat the deadline as
-   clock-based: a late commit expires the reservation and returns EXPIRED. Release of an
-   unknown order writes a tombstone. Add the expiry worker (one reservation per transaction,
-   FOR UPDATE SKIP LOCKED, scheduled trigger off in ITs).
-   - Tests: commit vs expiry race, release vs commit race, duplicates of each command, a
-     transition table unit test, a late reserve after release, and replay after a crash
-     between commit and reply.
+Milestones 1-3 are done. The order service is next:
+
+1. Create the `services/order-service` module, with an `orders` database added to the init script,
+   `.env.example` and compose.yaml, then run `scripts/provision-databases.sh`.
+2. Domain: `Order` aggregate, `OrderLine` with frozen unit price and catalog version, server-
+   computed total in one currency, explicit state enum (PENDING ... CONFIRMED / FAILED /
+   COMPENSATING / MANUAL_REVIEW), and a transition guard table with unit tests.
+3. Idempotency: an `idempotency_key` table with a unique `(customer_id, key)` and a SHA-256
+   canonical request hash. The same key and body returns the same order; the same key with a
+   different body is 409. Write the key, the order and the initial outbox row in one transaction.
+   On a unique violation, read the winner in a fresh transaction.
+4. API: `POST /api/v1/orders` (202 + Location), `GET /api/v1/orders/{id}`, and
+   `GET /api/v1/orders` with keyset pagination. Until milestone 9 the customer comes from a
+   clearly labelled test-only header.
+5. Price lookup through a port with a fake in tests (the product-service HTTP client comes with a
+   timeout).
+6. Tests: concurrent identical requests produce one order; a different body is 409; validation.
 
 ## Known follow-ups
 

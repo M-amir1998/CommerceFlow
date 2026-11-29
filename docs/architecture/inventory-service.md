@@ -5,8 +5,8 @@ units be held for this order, and later be taken or given back?* The answer must
 under concurrent requests, duplicate commands and crashes. The locking design is recorded in
 [ADR 0004](../adr/0004-stock-locking-strategy.md).
 
-> Status: reserve, stock administration and the concurrency tests are implemented. Commit,
-> release, reversal and expiry follow in the next commit (milestone 3, part 2).
+> Status: implemented and tested against real PostgreSQL (milestone 3). The saga does not
+> use these commands over Kafka yet (milestones 5-8).
 
 ## Data model
 
@@ -91,6 +91,49 @@ Why a rejection is stored rather than retried: the saga needs a deterministic an
 If a later retry could succeed because stock was added in between, a duplicated or late command
 could flip a failed order into a reserved one after compensation already ran.
 
+## Lifecycle: commit, release, reverse, expire
+
+```mermaid
+stateDiagram-v2
+  [*] --> RESERVED: reserve (stock available)
+  [*] --> REJECTED: reserve (insufficient or unknown SKU)
+  [*] --> RELEASED: release before any reserve (tombstone)
+  RESERVED --> COMMITTED: commit before the deadline
+  RESERVED --> EXPIRED: deadline passed (worker, or a late commit)
+  RESERVED --> RELEASED: release
+  COMMITTED --> REVERSED: reverse (compensation)
+```
+
+| Command | Stock effect | Allowed from | Repeat or late arrival |
+|---|---|---|---|
+| commit | `on_hand -= q`, `reserved -= q` | RESERVED, before `expires_at` | COMMITTED: replay. After the deadline it **expires instead** and returns EXPIRED (409 `RESERVATION_EXPIRED` over HTTP) |
+| release | `reserved -= q` | RESERVED | RELEASED, EXPIRED or REJECTED: replay (nothing held). COMMITTED: refused, use reverse. Unknown order: tombstone |
+| reverse | `on_hand += q` (exactly once) | COMMITTED | REVERSED: replay. Anything else: refused |
+| expire (worker) | `reserved -= q` | RESERVED and overdue | Skips rows locked by a concurrent commit (`SKIP LOCKED`) |
+
+Every command locks the reservation row first, checks the table in `ReservationTransitions`,
+then locks the stock rows in SKU order. Two commands for the same order run one after the
+other, and the second sees the first one's result. **A reservation can never be both
+committed and released.**
+
+**Deadline ownership.** The order saga sets `expiresAt` and owns the checkout deadline. It
+normally commits or releases long before. The inventory expiry worker is a safety net, so that
+stock cannot leak if the order service is down for longer than the reservation TTL. A commit is
+judged by the clock under the row lock: if the deadline has passed, it expires the reservation
+itself and returns EXPIRED, whether or not the worker has run. If payment authorization is
+still in flight when this happens, the saga receives EXPIRED and must void the authorization
+(milestone 8), never capture.
+
+| Lifecycle property | Test |
+|---|---|
+| Commit, release and reverse apply once; repeats are replays (including retry after a lost reply) | `ReservationLifecycleIT` |
+| A late commit expires the reservation and takes no stock | `aCommitAfterTheDeadlineExpiresTheReservationInsteadOfTakingStock` |
+| Commits racing two expiry workers: each overdue reservation expires exactly once | `commitsRacingTwoExpiryWorkersExpireEachReservationExactlyOnce` (3 repetitions) |
+| Commit and release racing for one order: exactly one applies, never both | `commitAndReleaseRacingForTheSameOrderApplyExactlyOne` (3 repetitions) |
+| A release before the reserve leaves a tombstone; the late reserve holds nothing | `releaseBeforeReserveLeavesATombstoneSoTheLateReserveHoldsNothing` |
+| Every cell of the transition table, including refusals | `ReservationTransitionsTest` (32 cases) |
+| The scheduled worker runs in the real application | manual smoke run: a reservation with a 10 s deadline was EXPIRED by the scheduler and stock returned |
+
 ## Stock administration
 
 - `POST /api/v1/admin/inventory/{sku}/receipts` adds received units and creates the record on
@@ -105,6 +148,9 @@ could flip a failed order into a reserved one after compensation already ran.
 | Method and path | Result |
 |---|---|
 | `POST /internal/v1/reservations` | 201 RESERVED or REJECTED (new decision); 200 replay; 409 `RESERVATION_CONFLICT`; 400 `INVALID_DEADLINE` or `VALIDATION_FAILED` |
+| `POST /internal/v1/reservations/{orderId}/commit` | 200 COMMITTED; 409 `RESERVATION_EXPIRED` or `TRANSITION_NOT_ALLOWED`; 404 |
+| `POST /internal/v1/reservations/{orderId}/release` | 200 RELEASED (also a tombstone for an unknown order); 409 `TRANSITION_NOT_ALLOWED` |
+| `POST /internal/v1/reservations/{orderId}/reverse` | 200 REVERSED; 409 `TRANSITION_NOT_ALLOWED`; 404 |
 | `GET /internal/v1/reservations/{orderId}` | 200, or 404 `RESERVATION_NOT_FOUND` |
 | `GET /api/v1/admin/inventory/{sku}` | 200 `{onHand, reserved, available}`, or 404 |
 | `POST .../receipts`, `.../adjustments` | 200, 404 `STOCK_ITEM_NOT_FOUND`, 409 `STOCK_ADJUSTMENT_REJECTED` |
@@ -121,4 +167,5 @@ Kafka (milestones 5-8), and the gateway never exposes these routes. Contract:
 | `INVENTORY_DB_PASSWORD` | none: startup fails with a clear message | |
 | `commerceflow.inventory.max-reservation-ttl` | `PT1H` | Upper bound on `expiresAt - now` |
 | `commerceflow.inventory.retry.max-attempts` | 3 | Lock-conflict retries |
+| `INVENTORY_EXPIRY_ENABLED`, `commerceflow.inventory.expiry.interval` and `.batch-size` | `true`, `PT5S`, 100 | Expiry safety net |
 | `SERVER_PORT` | 8083 | Loopback bind by default |

@@ -8,6 +8,9 @@ All notable changes are documented here. The format follows
 
 ### Added
 
+- Inventory reservation lifecycle: commit, release and reverse with a tested transition table,
+  clock-based deadlines (a late commit expires), release tombstones for out-of-order commands,
+  and a `SKIP LOCKED` expiry worker (one reservation per transaction, scheduled, bounded).
 - Inventory service (part 1): stock items, all-or-nothing multi-SKU reservations with a global
   lock order (ADR 0004), idempotency by order id (`ON CONFLICT DO NOTHING`), durable rejections,
   audited receipts and adjustments, an append-only stock movement ledger, and bounded,

@@ -5,7 +5,7 @@ learning and portfolio project: the goal is a backend whose transactional correc
 handling and engineering trade-offs can be explained, reproduced and tested independently.
 
 > **Status: early development (milestone 3 of 16).** The build foundation, a catalog service and
-> the first part of the inventory service (concurrency-safe reservations) exist on PostgreSQL. The
+> an inventory service (concurrency-safe reservations and their lifecycle) exist on PostgreSQL. The
 > checkout workflow (orders, payments, saga, Kafka) is not implemented yet. [PROJECT_STATUS.md](PROJECT_STATUS.md) lists what is
 > VALIDATED and with which evidence. No benchmarks have been run.
 

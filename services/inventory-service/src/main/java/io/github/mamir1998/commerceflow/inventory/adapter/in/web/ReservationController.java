@@ -51,6 +51,32 @@ class ReservationController {
     return toResponse(inventory.reserve(request), true);
   }
 
+  /** Confirm: take the units out of stock. 409 RESERVATION_EXPIRED if the deadline has passed. */
+  @PostMapping("/{orderId}/commit")
+  ResponseEntity<?> commit(@PathVariable UUID orderId) {
+    ReservationResult result = inventory.commit(orderId);
+    if (result.outcome() == ReservationResult.Outcome.EXPIRED) {
+      return problemWithState(
+          HttpStatus.CONFLICT,
+          "RESERVATION_EXPIRED",
+          "The reservation deadline passed before the commit; held stock was returned",
+          result);
+    }
+    return toResponse(result, false);
+  }
+
+  /** Give held units back. Releasing an unknown order records a tombstone (200). */
+  @PostMapping("/{orderId}/release")
+  ResponseEntity<?> release(@PathVariable UUID orderId) {
+    return toResponse(inventory.release(orderId), false);
+  }
+
+  /** Compensation: undo a commit, putting the units back on hand exactly once. */
+  @PostMapping("/{orderId}/reverse")
+  ResponseEntity<?> reverse(@PathVariable UUID orderId) {
+    return toResponse(inventory.reverse(orderId), false);
+  }
+
   @GetMapping("/{orderId}")
   ResponseEntity<?> get(@PathVariable UUID orderId) {
     return inventory
